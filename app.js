@@ -1188,9 +1188,35 @@
   $("#backupBtn").addEventListener("click", () => { $("#bkText").value = btoa(unescape(encodeURIComponent(JSON.stringify(S)))); dlg.showModal(); });
   $("#bkClose").addEventListener("click", () => dlg.close());
   $("#bkCopy").addEventListener("click", () => { S.lastBk = today; save(); heroStats(); const t = $("#bkText"); t.select(); (navigator.clipboard ? navigator.clipboard.writeText(t.value) : Promise.reject()).then(() => toast("Скопировано — сохрани в Заметки"), () => { document.execCommand("copy"); toast("Скопировано"); }); });
+  /* Код мог вставиться рядом со старым или с переносами: ищем в поле все коды и берём тот, где больше записей. */
+  function readCode(raw) {
+    const t = raw.replace(/[^A-Za-z0-9+/=]/g, ""), MARK = "eyJzZXNzaW9ucyI6", from = [0], found = [];
+    for (let i = t.indexOf(MARK, 1); i > 0; i = t.indexOf(MARK, i + 1)) from.push(i);
+    from.forEach((st, k) => {
+      const part = t.slice(st), own = t.slice(st, from[k + 1]);
+      for (const c of [part, own]) {
+        try {
+          const b = c.replace(/=+[\s\S]*$/, ""), bin = atob(b.slice(0, b.length - (b.length % 4 === 1 ? 1 : 0)));
+          const js = new TextDecoder().decode(Uint8Array.from(bin, x => x.charCodeAt(0)));
+          let dep = 0, str = false, end = -1;
+          for (let i = 0; i < js.length; i++) { const ch = js[i]; if (str) { if (ch === "\\") i++; else if (ch === '"') str = false; } else if (ch === '"') str = true; else if (ch === "{") dep++; else if (ch === "}" && --dep === 0) { end = i + 1; break; } }
+          const o = JSON.parse(js.slice(0, end)); if (o && o.sessions) { found.push(o); break; }
+        } catch (e) {}
+      }
+    });
+    const size = o => ["sessions", "food", "bw", "tennis", "steps", "water", "waist", "stretch"].reduce((n, k) => n + Object.keys(o[k] || {}).length, 0);
+    return found.map(o => ({ o, n: size(o) })).sort((x, y) => y.n - x.n)[0] || null;
+  }
   $("#bkLoad").addEventListener("click", () => {
-    try { const o = JSON.parse(decodeURIComponent(escape(atob($("#bkText").value.trim())))); if (!o.sessions) throw 0; S = o; norm(); save(); dlg.close(); toast("Загружено ✓"); heroStats(); renderToday(); }
-    catch (e) { toast("Код не подошёл — проверь, что скопирован целиком"); }
+    const r = readCode($("#bkText").value);
+    if (!r) { toast("Код обрезан. Скопируй его целиком: Телеграм делит длинный код на 2 сообщения"); return; }
+    if (!r.n) { toast("В этом коде нет записей. Ничего не менял"); return; }
+    S = r.o; norm(); save(); heroStats(); renderToday();
+    let kept = false; try { kept = localStorage.getItem(KEY) === JSON.stringify(S); } catch (e) {}
+    if (!kept) { toast("Не сохранилось: открой сайт не в приватном режиме"); return; }
+    dlg.close(); $("#bkText").value = "";
+    const ds = sessDates().filter(d => hasWork(S.sessions[d])), n = ds.length;
+    toast(n ? `Загружено ✓ ${n} ${plural(n, "тренировка", "тренировки", "тренировок")}, последняя ${nice(ds[n - 1])}` : "Загружено ✓ Тренировок в коде нет");
   });
 
   /* ---------- confetti ---------- */
