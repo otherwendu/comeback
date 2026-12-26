@@ -1,0 +1,316 @@
+<!DOCTYPE html>
+<html lang="ru">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
+<title>Comeback Season</title>
+<meta name="theme-color" content="#0a0c10">
+<meta name="apple-mobile-web-app-capable" content="yes">
+<meta name="apple-mobile-web-app-status-bar-style" content="black-translucent">
+<meta name="apple-mobile-web-app-title" content="Comeback">
+<link rel="manifest" href="manifest.webmanifest">
+<link rel="apple-touch-icon" href="apple-touch-icon.png">
+<link rel="icon" href="icon-192.png">
+<link rel="stylesheet" href="styles.css">
+</head>
+<body>
+<header class="hero" id="top">
+  <div class="hero-bg"></div>
+  <div class="hero-glow"></div>
+  <nav class="topbar">
+    <div class="brand"><span class="logo"></span>COMEBACK<b>SEASON</b></div>
+    <button class="chip-btn" id="backupBtn" aria-label="Резервная копия">⇅ Копия</button>
+  </nav>
+  <div class="hero-inner">
+    <div class="eyebrow" id="heroEyebrow">Сушка · через день · плечо под контролем</div>
+    <h1>Comeback<br><span class="grad">Season</span></h1>
+    <div class="rings" id="heroRings"></div>
+    <div class="hero-chips" id="heroChips"></div>
+    <div class="hero-notes" id="heroNotes"></div>
+  </div>
+</header>
+
+<main>
+  <!-- СЕГОДНЯ -->
+  <section class="tab on" id="t-today">
+    <div class="dayhead">
+      <div>
+        <div class="kicker" id="todayKicker"></div>
+        <h2 id="todayTitle">Тренировка</h2>
+        <div class="tags" id="todayTags"></div>
+      </div>
+      <label class="datepick" aria-label="Дата"><input type="date" id="wDate"></label>
+    </div>
+    <div class="seg wide" id="wPick"><button data-w="A">A</button><button data-w="B">B</button><button data-w="C">C</button></div>
+    <div id="workout"></div>
+    <div class="card tennis" id="tennis"></div>
+  </section>
+
+  <!-- ЕДА -->
+  <section class="tab" id="t-food">
+    <div class="dayhead">
+      <div><div class="kicker">Питание</div><h2 id="foodTitle">Сегодня</h2></div>
+      <label class="datepick"><input type="date" id="fDate"></label>
+    </div>
+    <div class="card glow">
+      <div class="food-top">
+        <div class="ring-big" id="kcalRing"></div>
+        <div class="macros" id="macroBars"></div>
+      </div>
+      <div class="food-left" id="foodLeft"></div>
+    </div>
+    <div class="card">
+      <h3>Записать за день</h3>
+      <div class="fld-row">
+        <label class="fld">Ккал<input type="number" inputmode="numeric" id="fK" placeholder="0"></label>
+        <label class="fld">Белок, г<input type="number" inputmode="decimal" id="fP" placeholder="0"></label>
+        <button class="btn" id="fAdd">Добавить</button>
+      </div>
+      <div class="list" id="fList"></div>
+    </div>
+    <div class="card">
+      <div class="row between"><h3>Вода</h3><span class="muted" id="waterGoal"></span></div>
+      <div class="water" id="water"></div>
+      <div class="fld-row wt"><button class="btn ghost small" data-wt="-250">−250 мл</button><button class="btn small" data-wt="250">+250 мл</button><button class="btn small" data-wt="500">+500 мл</button></div>
+    </div>
+    <div class="card">
+      <div class="row between"><h3>Шаги</h3><span class="muted" id="stepsGoal"></span></div>
+      <div class="fld-row"><label class="fld">Шагов за день<input type="number" inputmode="numeric" id="fSteps" placeholder="0"></label></div>
+      <div class="bar"><i id="stepsBar"></i></div>
+    </div>
+    <div class="card">
+      <h3>Неделя</h3>
+      <svg id="foodChart" viewBox="0 0 700 190"></svg>
+      <div class="note">Столбик — калории за день, линия — твоя норма. Точка сверху горит, если белок добран.</div>
+    </div>
+  </section>
+
+  <!-- ТЕЛО -->
+  <section class="tab" id="t-body">
+    <div class="dayhead"><div><div class="kicker">Тело</div><h2>Цель и замеры</h2></div></div>
+    <div class="card glow" id="forecast"></div>
+    <div class="card">
+      <h3>Профиль</h3>
+      <div class="seg" id="goalSeg"><button data-g="cut">Сушка</button><button data-g="recomp">Рекомпозиция</button><button data-g="mass">Масса</button></div>
+      <div class="fld-row three mt">
+        <label class="fld">Рост, см<input type="number" id="pH" inputmode="numeric"></label>
+        <label class="fld">Возраст<input type="number" id="pAge" inputmode="numeric"></label>
+        <label class="fld">Цель по весу, кг<input type="number" id="pTW" inputmode="decimal" step="0.5"></label>
+      </div>
+      <div class="seg small mt" id="actSeg"></div>
+      <div class="calc-out" id="calcOut"></div>
+      <div id="adapt"></div>
+    </div>
+    <div class="card">
+      <div class="row between"><h3>Вес</h3><span class="muted small">утром, после туалета, до еды</span></div>
+      <div class="fld-row"><label class="fld">Сегодня, кг<input type="number" step="0.1" inputmode="decimal" id="bwIn" placeholder="90.0"></label><button class="btn" id="bwAdd">Записать</button></div>
+      <svg id="bwChart" viewBox="0 0 700 200"></svg>
+      <div class="note">Точки — замеры, линия — среднее за 7 дней. Вес скачет от воды и соли, смотри на линию.</div>
+      <div class="list mini" id="bwList"></div>
+    </div>
+    <div class="card">
+      <div class="row between"><h3>Талия</h3><span class="muted small">раз в неделю — главный показатель пуза</span></div>
+      <div class="fld-row"><label class="fld">Сантиметров<input type="number" step="0.5" inputmode="decimal" id="wsIn" placeholder="95"></label><button class="btn" id="wsAdd">Записать</button></div>
+      <svg id="wsChart" viewBox="0 0 700 170"></svg>
+      <div class="note">Мерь утром натощак, по линии пупка, на спокойном выдохе, лента не врезается.</div>
+      <div class="list mini" id="wsList"></div>
+    </div>
+    <div class="card">
+      <div class="row between"><h3>Фото формы</h3><span class="muted small">раз в 2 недели</span></div>
+      <p class="muted small">Утром, натощак, тот же свет и место: спереди, сбоку, сзади. Фото хранятся только в этом телефоне и в копию не попадают.</p>
+      <div class="fld-row"><label class="btn ph-add">📸 Добавить фото<input type="file" accept="image/*" id="phIn" hidden></label></div>
+      <div class="phgrid" id="phGrid"></div>
+      <div id="phCompare"></div>
+    </div>
+  </section>
+
+  <!-- ПРОГРЕСС -->
+  <section class="tab" id="t-prog">
+    <div class="dayhead"><div><div class="kicker">Прогресс</div><h2>Что выросло</h2></div></div>
+    <div class="card glow" id="weekSum"></div>
+    <div class="kpis" id="weekKpi"></div>
+    <div class="card">
+      <div class="row between"><h3>Мышцы за 7 дней</h3><span class="muted small">рабочих подходов</span></div>
+      <div class="bodymap" id="bodyMap"></div>
+      <div class="legend"><span><i class="m0"></i>0</span><span><i class="m1"></i>1–4</span><span><i class="m2"></i>5–9</span><span><i class="m3"></i>10+</span></div>
+    </div>
+    <div class="card">
+      <h3>Рекорды</h3>
+      <div class="list" id="prList"></div>
+    </div>
+    <div class="goals" id="goals"></div>
+    <div class="card">
+      <div class="row between"><h3>Веса по упражнению</h3><select id="exSel"></select></div>
+      <svg id="exChart" viewBox="0 0 700 240"></svg>
+      <div class="exstats" id="exStats"></div>
+    </div>
+    <div class="card">
+      <h3>Кардио</h3>
+      <div class="kpis inner" id="cardioKpi"></div>
+      <svg id="kmChart" viewBox="0 0 700 170"></svg>
+    </div>
+    <div class="card">
+      <h3>Боль в плече</h3>
+      <svg id="painChart" viewBox="0 0 700 150"></svg>
+      <div class="note">Максимум за тренировку. Зелёная зона 0–2 — норма.</div>
+    </div>
+    <div class="card">
+      <h3>Журнал</h3>
+      <div id="logList" class="loglist"></div>
+    </div>
+  </section>
+
+  <!-- ЕЩЁ -->
+  <section class="tab" id="t-more">
+    <div class="seg wide" id="moreSeg"><button data-m="plan" class="on">Программа</button><button data-m="str">Растяжка</button><button data-m="rules">Как это работает</button></div>
+    <div class="pane on" id="m-plan">
+      <div class="dayhead"><div><div class="kicker">Программа</div><h2>5 этапов до лета</h2></div></div>
+      <p class="lead2">Этап открывается датой и допуском: не прошёл допуск — остаёшься на текущем. Веса в таблицах стартовые, дальше сайт подбирает сам.</p>
+      <div class="route" id="route"></div>
+      <div id="phaseDetail"></div>
+    </div>
+    <div class="pane" id="m-str">
+      <div class="dayhead"><div><div class="kicker">Растяжка</div><h2>5 минут каждый день</h2></div></div>
+      <div class="card">
+        <div class="row between"><h3 id="strTitle">Сегодня</h3><span class="streak" id="streak"></span></div>
+        <div class="bar"><i id="strBar"></i></div>
+        <div class="checks" id="strList"></div>
+      </div>
+      <div class="card">
+        <h3>12 недель</h3>
+        <div class="heat" id="strHeat"></div>
+        <div class="note">Яркая клетка — минимум сделан, тусклая — частично.</div>
+      </div>
+    </div>
+    <div class="pane" id="m-rules">
+      <div class="dayhead"><div><div class="kicker">Алгоритм</div><h2>Как сайт подбирает веса</h2></div></div>
+      <div class="lights">
+        <div class="light g"><b>0–2 · зелёный</b><p>Всё сделал — следующий раз вес вверх. Сайт подставит сам.</p></div>
+        <div class="light y"><b>3–4 · жёлтый</b><p>Вес держим. Если и утром точка сверху плеча болит при нажатии — на плечо без прибавок.</p></div>
+        <div class="light r"><b>5+ · красный</b><p>Минус 20% на это упражнение. Щелчок с провалом, новая ступенька, боль ночью — к хирургу.</p></div>
+      </div>
+      <div class="card">
+        <h3>Как растёт вес</h3>
+        <ul class="req">
+          <li>После подхода отметь, как зашло: <b>😌 легко</b>, <b>💪 норм</b> или <b>🥵 на пределе</b>.</li>
+          <li class="ok">Все подходы сделаны, всё легко → <b>+2 шага</b>. Чисто, но не легко → <b>+1 шаг</b>.</li>
+          <li class="warn">Был подход на пределе или боль 3–4 → вес держим, закрепляешь.</li>
+          <li class="bad">Второй раз подряд не добираешь повторы → <b>−10%</b> и снова вверх. Боль 5+ → <b>−20%</b>.</li>
+          <li>Светофор плеча перед тренировкой: жёлтый — без прибавок на плечо, красный — на плечо −30%, ноги по плану.</li>
+          <li>Недели 9, 15 и 21 — разгрузка, веса −30%.</li>
+        </ul>
+      </div>
+      <div class="card">
+        <h3>Расписание и пресс</h3>
+        <ul class="req">
+          <li>Тренировки строго через день: A → B → C → A. Пропустил — следующая просто сдвигается, ничего не теряется.</li>
+          <li>Каждая тренировка — всё тело: ноги, жим, тяга и руки или дельты. Так каждая мышца работает 3–4 раза в неделю небольшими объёмами, а плечо получает нагрузку понемногу.</li>
+          <li class="ok">Тяг всегда больше, чем жимов, и не больше трёх тяжёлых упражнений на плечо за тренировку — это держит лопатку и разгружает сустав.</li>
+          <li>Пресс — 2 раза в неделю в конце тренировки. Сайт сам добавит его в первые две тренировки недели.</li>
+          <li>Уровень пресса растёт сам: два раза подряд закрыл все подходы — открывается следующий. Уровень 3 (вис и ролик) — с этапа 3, когда плечо готово.</li>
+        </ul>
+      </div>
+      <div class="card">
+        <h3>Сушка и пузо</h3>
+        <ul class="req">
+          <li>Живот уходит от дефицита калорий, а не от скручиваний. Пресс нужен, чтобы под жиром были мышцы.</li>
+          <li>Норма: калории −20% от расхода, белок 2 г на кг, 10 000 шагов. Цифры на вкладке «Еда».</li>
+          <li>Через 2 недели взвешиваний алгоритм смотрит на скорость: стоит — минус 150 ккал, падает быстрее 1 кг в неделю — плюс 150, чтобы не терять мышцы.</li>
+          <li>Главный показатель — талия. Вес может стоять, а талия уходить — это хорошо.</li>
+        </ul>
+      </div>
+      <div class="card risk">
+        <h3>Срочно к врачу</h3>
+        <p>Температура, покраснение или выделения из шва. Новая ступенька на ключице. Отёк и боль в голени, одышка, боль в груди — скорая.</p>
+      </div>
+    </div>
+  </section>
+</main>
+
+<nav class="dock" id="dock">
+  <button data-t="today" class="on"><svg viewBox="0 0 24 24"><path d="M3 10v4M6 7v10M18 7v10M21 10v4M6 12h12"/></svg><span>Сегодня</span></button>
+  <button data-t="food"><svg viewBox="0 0 24 24"><path d="M12 7c2-3 6-3 7 1 1 5-3 12-7 12S4 13 5 8c1-4 5-4 7-1z"/><path d="M12 7c0-2 1-3 3-4"/></svg><span>Еда</span></button>
+  <button data-t="body"><svg viewBox="0 0 24 24"><circle cx="12" cy="5" r="2.2"/><path d="M5 9h14M12 9v6M9 21l3-6 3 6"/></svg><span>Тело</span></button>
+  <button data-t="prog"><svg viewBox="0 0 24 24"><path d="M4 19V11M10 19V5M16 19v-6M22 19H2"/></svg><span>Прогресс</span></button>
+  <button data-t="more"><svg viewBox="0 0 24 24"><circle cx="5" cy="12" r="1.6"/><circle cx="12" cy="12" r="1.6"/><circle cx="19" cy="12" r="1.6"/></svg><span>Ещё</span></button>
+</nav>
+
+<div class="timer" id="timer">
+  <svg viewBox="0 0 44 44"><circle cx="22" cy="22" r="19" class="tbg"/><circle cx="22" cy="22" r="19" class="tfg" id="tmRing"/></svg>
+  <div class="tm-txt"><b id="tmNum">0:00</b><span id="tmLbl">отдых</span></div>
+  <button data-tm="-15">−15</button><button data-tm="15">+15</button><button data-tm="x" aria-label="Закрыть">✕</button>
+</div>
+
+<dialog id="swapDlg" class="sheet">
+  <h3 id="swapTitle">Заменить</h3>
+  <p class="muted" id="swapSub"></p>
+  <div class="list" id="swapList"></div>
+  <button class="btn ghost full" id="swapClose">Отмена</button>
+</dialog>
+
+<dialog id="pickDlg" class="sheet pick">
+  <h3 id="pkTitle">Добавить упражнение</h3>
+  <input type="search" id="pkQ" placeholder="Поиск: жим, тяга, бицепс…" autocomplete="off">
+  <div class="pk-groups" id="pkGroups"></div>
+  <div class="muted small pk-cnt">найдено: <span id="pkCnt">0</span></div>
+  <div class="pk-list" id="pkList"></div>
+  <div id="pkOpts" class="pk-opts">
+    <div class="pk-sr"><label>Подходов<input type="number" inputmode="numeric" id="pkSets" value="3" min="1" max="10"></label><span>×</span><label><span id="pkRepsU">повт</span><input type="number" inputmode="numeric" id="pkReps" value="10" min="1"></label></div>
+    <label class="pk-keep"><input type="checkbox" id="pkKeep" checked><span>В тренировку <b id="pkKeepW">A</b> насовсем (иначе только сегодня)</span></label>
+  </div>
+  <button class="btn full" id="pkGo" disabled>Добавить</button>
+  <button class="btn ghost full" id="pkClose">Отмена</button>
+</dialog>
+
+<dialog id="rmDlg" class="sheet">
+  <h3 id="rmTitle">Убрать упражнение</h3>
+  <p class="muted small">Записи по нему не пропадут — график и история останутся.</p>
+  <div class="list">
+    <button class="swap-item" data-rm="today"><b>Только сегодня</b><span>в следующий раз вернётся</span></button>
+    <button class="swap-item" data-rm="all"><b>Из тренировки <span id="rmForeverW">A</span> насовсем</b><span>пока не вернёшь программу</span></button>
+    <button class="swap-item" id="resetCust"><b>↺ Вернуть тренировку как в программе</b><span>отменит все добавления и удаления</span></button>
+  </div>
+  <button class="btn ghost full" data-rm="x">Отмена</button>
+</dialog>
+
+<dialog id="cdDlg" class="sheet">
+  <h3>Убрать кардио</h3>
+  <p class="muted small" id="cdNote"></p>
+  <div class="list">
+    <button class="swap-item" data-cd="today"><b>Только сегодня</b><span>в следующей тренировке снова будет</span></button>
+    <button class="swap-item" data-cd="all"><b>Из всех тренировок</b><span>побегал — добавишь одной кнопкой</span></button>
+  </div>
+  <button class="btn ghost full" data-cd="x">Отмена</button>
+</dialog>
+
+<dialog id="warmDlg" class="sheet warmdlg">
+  <h3>Разминка</h3>
+  <p class="muted small">Нажми на упражнение, чтобы поменять название или подходы. Разминка одна для A, B и C.</p>
+  <div id="wmList" class="wm-list"></div>
+  <div class="wm-add"><button class="btn" id="wmLib">+ Из базы</button><button class="btn ghost" id="wmOwn">+ Своё</button></div>
+  <div id="wmOff" class="wm-off"></div>
+  <button class="btn ghost full" id="wmReset">↺ Вернуть как в программе</button>
+  <button class="btn full" id="wmClose">Готово</button>
+</dialog>
+
+<dialog id="doneDlg" class="sheet donedlg">
+  <div id="dnArt" class="dn-art"></div>
+  <h3 id="dnTitle">Тренировка закрыта</h3>
+  <div id="dnStats" class="dn-stats"></div>
+  <p class="muted" id="dnNext"></p>
+  <button class="btn full" id="dnOk">Отлично</button>
+</dialog>
+
+<dialog id="backup" class="sheet">
+  <h3>Резервная копия</h3>
+  <p class="muted">Все записи живут только в этом браузере. Скопируй код и сохрани в Заметки. На другом устройстве вставь и нажми «Загрузить» — это заменит всё, что там было.</p>
+  <textarea id="bkText" rows="6"></textarea>
+  <div class="fld-row"><button class="btn" id="bkCopy">Скопировать</button><button class="btn" id="bkLoad">Загрузить</button><button class="btn ghost" id="bkClose">Закрыть</button></div>
+</dialog>
+<div class="toast" id="toast"></div>
+<script src="data.js"></script>
+<script src="how.js"></script>
+<script src="exlib.js"></script>
+<script src="app.js"></script>
+</body>
+</html>
