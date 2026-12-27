@@ -101,7 +101,7 @@
       if (!last) { v = start; why = "стартовый вес"; }
       else {
         const top = Math.max(...last.done.map(x => x.kg || 0));
-        const allDone = last.done.length >= sets && last.done.every(x => (x.r || 0) >= reps);
+        const allDone = last.done.length >= sets && last.done.slice(0, sets).every(x => (x.r || 0) >= reps);
         const fe = feelsOf(last), p = last.e.pain;
         if (p != null && p >= 5) { v = roundTo(top * .8, q); why = "−20%: была боль " + p; }
         else if (p != null && p >= 3) { v = top; why = "держим: боль " + p; }
@@ -112,7 +112,7 @@
         } else {
           const miss = last.done.filter(x => (x.r || 0) <= reps - 2).length + Math.max(0, sets - last.done.length);
           const prevTop = prev ? Math.max(...prev.done.map(x => x.kg || 0)) : null;
-          const prevAll = prev && prev.done.length >= sets && prev.done.every(x => (x.r || 0) >= reps);
+          const prevAll = prev && prev.done.length >= sets && prev.done.slice(0, sets).every(x => (x.r || 0) >= reps);
           if (miss >= 2 && prevTop === top && !prevAll) { v = roundTo(top * .9, q); why = "−10%: второй раз не добираешь — сброс и снова вверх"; }
           else { v = top; why = "держим: добери повторы"; }
         }
@@ -425,24 +425,36 @@
     const e = (s && s.ex && s.ex[id]) || {};
     const sg = suggest(id, it, cur, ph, lt);
     const isT = ex.t === "t", isW = ex.t === "w";
-    const target = `${sets} × ${reps}${isT ? " с" : ""}`;
-    let rows = "";
-    for (let i = 0; i < sets; i++) {
+    /* e.n — сколько рабочих подходов сегодня (если меняли кнопками), e.wu — разминочные: лежат отдельно и в прогресс, тоннаж и рекорды не идут */
+    const n = Math.max(1, e.n || sets), rmB = `<button class="srm" aria-label="Убрать подход">✕</button>`;
+    const target = `${n} × ${reps}${isT ? " с" : ""}`;
+    let rows = "", lastKg = null;
+    (e.wu || []).forEach((x, i) => {
+      x = x || {};
+      rows += `<div class="set wu ${x.done ? "on" : ""}" data-w="${i}">
+        <span class="si">Р</span>
+        ${isW ? `<label class="in"><input type="number" inputmode="decimal" step="0.5" class="kg" value="${x.kg != null ? x.kg : ""}"><em>кг</em></label>` : `<span class="in ghostin">${isT ? "время" : "свой вес"}</span>`}
+        <label class="in"><input type="number" inputmode="numeric" class="r" value="${x.r != null ? x.r : ""}"><em>${isT ? "с" : "повт"}</em></label>
+        <button class="tick" aria-label="Разминочный подход ${i + 1} сделан"></button>${rmB}
+      </div>`;
+    });
+    for (let i = 0; i < n; i++) {
       const x = (e.sets || [])[i] || {};
-      const kgVal = x.kg != null ? x.kg : (isW ? (sg.v || "") : "");
+      if (x.kg != null) lastKg = x.kg;
+      const kgVal = x.kg != null ? x.kg : (isW ? (lastKg != null ? lastKg : sg.v || "") : "");
       const rVal = x.r != null ? x.r : (isW ? reps : sg.v);
       rows += `<div class="set ${x.done ? "on" : ""}" data-i="${i}">
         <span class="si">${i + 1}</span>
         ${isW ? `<label class="in"><input type="number" inputmode="decimal" step="0.5" class="kg" value="${kgVal}"><em>кг</em></label>` : `<span class="in ghostin">${isT ? "время" : "свой вес"}</span>`}
         <label class="in"><input type="number" inputmode="numeric" class="r" value="${rVal}"><em>${isT ? "с" : "повт"}</em></label>
-        <button class="tick" aria-label="Подход ${i + 1} сделан"></button>
+        <button class="tick" aria-label="Подход ${i + 1} сделан"></button>${rmB}
         <div class="feel">${FEELS.map(([f, em, t]) => `<button data-f="${f}" class="${x.f === f ? "on" : ""}">${em} ${t}</button>`).join("")}</div>
       </div>`;
     }
     const doneN = doneSets(e).length, how = (window.HOW || {})[id];
     const alts = ctx === "main" ? (P.ALT[orig] || []) : [];
     const arrow = sg.dir > 0 ? `<i class="up">▲</i>` : sg.dir < 0 ? `<i class="dn">▼</i>` : "";
-    return `<div class="ex ${doneN >= sets ? "complete" : ""}" data-id="${id}" data-sets="${sets}" data-reps="${reps}" data-ctx="${ctx}" data-orig="${orig}" ${lvl != null ? `data-lvl="${lvl}"` : ""}>
+    return `<div class="ex ${doneN >= n ? "complete" : ""}" data-id="${id}" data-sets="${n}" data-reps="${reps}" data-ctx="${ctx}" data-orig="${orig}" ${lvl != null ? `data-lvl="${lvl}"` : ""}>
       <div class="exh">
         <div class="exn"><b>${esc(ex.n)}</b>${ex.sh ? `<span class="shb">плечо</span>` : ""}${s && s.swap && s.swap[orig] ? `<span class="swb">замена</span>` : ""}
           <div class="exm"><span class="tgt">${target}</span><span class="sug">${arrow}${isW ? (sg.v ? `${nf(sg.v)} ${sg.unit}` : "вес?") : `${sg.v} ${sg.unit}`}</span></div>
@@ -451,6 +463,7 @@
       </div>
       <div class="cue">${how ? howBody(how) : esc(ex.cue)}</div>
       <div class="sets">${rows}</div>
+      <div class="setbar"><button data-sa="w">+ разминочный</button><button data-sa="s">+ подход</button><button data-sa="x">− убрать</button></div>
       <div class="painline"><span>Боль в плече</span><div class="painrow">${painChips(e.pain)}</div></div>
     </div>`;
   }
@@ -549,12 +562,47 @@
     if (t.id === "trainAnyway") { forceTrain[cur] = 1; renderToday(); return; }
     const ab = t.closest("[data-abs]");
     if (ab) { const s = sess(true); s.absForce = ab.dataset.abs === "1"; save(); renderToday(); return; }
+    const sa = t.closest("[data-sa]");
+    if (sa) {
+      const card = sa.closest(".ex"), id = card.dataset.id, a = sa.dataset.sa, ex = P.EX[id];
+      if (a === "x") { const on = card.classList.toggle("rmode"); sa.textContent = on ? "отмена" : "− убрать"; if (on) toast("Нажми ✕ у подхода, который убрать"); return; }
+      const s = sess(true), e2 = s.ex[id] = s.ex[id] || { sets: [] };
+      if (a === "s") { const n = +card.dataset.sets; if (n >= 12) { toast("Больше 12 подходов не добавить"); return; } e2.n = n + 1; }
+      else {
+        const wu = e2.wu = e2.wu || []; if (wu.length >= 6) { toast("Больше 6 разминочных не добавить"); return; }
+        /* 40% → 60% → 80% от рабочего веса, как было в разминке */
+        const k = Math.min(wu.length, 2), kgEl = $(".set:not(.wu) .kg", card), top = kgEl ? num(kgEl.value) : null, reps = +card.dataset.reps || 0;
+        wu.push(ex.t === "w" ? { kg: top ? roundTo(top * [.4, .6, .8][k], ex.step >= 2.5 ? 2.5 : 1) : null, r: [10, 6, 3][k] } : { r: Math.max(1, Math.round(reps / 2)) });
+      }
+      save(); renderToday(); return;
+    }
+    const srm = t.closest(".srm");
+    if (srm) {
+      const card = srm.closest(".ex"), row = srm.closest(".set"), id = card.dataset.id, s = sess(true), e2 = s.ex[id] = s.ex[id] || { sets: [] };
+      if (row.dataset.w != null) (e2.wu || []).splice(+row.dataset.w, 1);
+      else {
+        const n = +card.dataset.sets, i = +row.dataset.i;
+        if (n <= 1) { toast(card.dataset.ctx === "main" ? "Это последний подход. Упражнение целиком убирается кнопкой ✕ вверху" : "Последний подход убрать нельзя"); return; }
+        e2.sets = e2.sets || []; const x = e2.sets[i];
+        if (x && x.done) checkPR(id, x, true);
+        if (i < e2.sets.length) e2.sets.splice(i, 1);
+        e2.n = n - 1;
+      }
+      save(); renderToday(); heroStats(); toast("Подход убран"); return;
+    }
     const tick = t.closest(".tick");
     if (tick) {
       const card = tick.closest(".ex"), row = tick.closest(".set"), id = card.dataset.id, i = +row.dataset.i, sets = +card.dataset.sets;
       const s = sess(true); s.ph = phaseOf(cur).id;
       if (card.dataset.ctx === "abs" && s.absL == null) s.absL = +card.dataset.lvl;
       const e2 = s.ex[id] = s.ex[id] || { sets: [] };
+      if (row.dataset.w != null) {
+        const wu = e2.wu = e2.wu || [], z = wu[+row.dataset.w] = wu[+row.dataset.w] || {};
+        z.done = !z.done; const k2 = $(".kg", row); if (k2) z.kg = num(k2.value); z.r = num($(".r", row).value);
+        row.classList.toggle("on", z.done); row.classList.toggle("just", z.done);
+        if (z.done && navigator.vibrate) navigator.vibrate(15);
+        save(); return;
+      }
       const x = e2.sets[i] = e2.sets[i] || {};
       x.done = !x.done;
       const kg = $(".kg", row); if (kg) x.kg = num(kg.value);
@@ -625,7 +673,9 @@
     }
     if (t.closest(".set")) {
       const card = t.closest(".ex"), row = t.closest(".set"), id = card.dataset.id, i = +row.dataset.i, x = s();
-      const e2 = x.ex[id] = x.ex[id] || { sets: [] }; const st = e2.sets[i] = e2.sets[i] || {};
+      const e2 = x.ex[id] = x.ex[id] || { sets: [] };
+      if (row.dataset.w != null) { const wu = e2.wu = e2.wu || [], z = wu[+row.dataset.w] = wu[+row.dataset.w] || {}; if (t.classList.contains("kg")) z.kg = num(t.value); else z.r = num(t.value); save(); return; }
+      const st = e2.sets[i] = e2.sets[i] || {};
       if (t.classList.contains("kg")) st.kg = num(t.value); else st.r = num(t.value);
       // заполнить вес в следующих неотмеченных подходах
       if (t.classList.contains("kg")) $$(".set", card).forEach(r2 => { if (+r2.dataset.i > i && !r2.classList.contains("on")) { const k = $(".kg", r2); if (k) k.value = t.value; } });
