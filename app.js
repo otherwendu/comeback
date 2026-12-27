@@ -27,6 +27,7 @@
     S.profile = Object.assign({}, P.profile, S.profile || {}); S.waist = S.waist || []; S.food = S.food || {}; S.steps = S.steps || {};
     S.prs = S.prs || []; S.check = S.check || {}; S.absLevel = S.absLevel || 0; S.adj = S.adj || 0; S.water = S.water || {}; S.cust = S.cust || {}; S.tennis = S.tennis || {};
     S.wcfg = S.wcfg || {}; ["off", "edit"].forEach(k => S.wcfg[k] = S.wcfg[k] || {}); ["add", "ord"].forEach(k => S.wcfg[k] = S.wcfg[k] || []);
+    S.scfg = S.scfg || {}; S.scfg.edit = S.scfg.edit || {}; S.scfg.add = S.scfg.add || []; S.scfg.core = S.scfg.core || null; S.strOk = S.strOk || {}; S.absCust = Array.isArray(S.absCust) ? S.absCust : null;
   }
   norm();
   const save = () => { try { localStorage.setItem(KEY, JSON.stringify(S)); } catch (e) { toast("Не сохранилось: открой сайт не в приватном режиме"); } };
@@ -269,6 +270,13 @@
     return all.map((x, i) => [x, i]).sort((p, q) => pos(p[0][0]) - pos(q[0][0]) || p[1] - q[1]).map(p => p[0]);
   }
   const warmList = ph => warmAll(ph).filter(x => !S.wcfg.off[x[0]]);
+  /* растяжка: программа + свои правки. core — свой список минимума по порядку (null — как в программе), edit — своё название/доза, add — добавлено своё */
+  function strAll(ph) { const c = S.scfg; return [...P.stretch.filter(x => x[4] <= ph.id), ...c.add].map(x => c.edit[x[0]] ? [x[0], c.edit[x[0]][0] || x[1], c.edit[x[0]][1]] : [x[0], x[1], x[2]]); }
+  function strCore(ph) { const all = strAll(ph), c = S.scfg.core; return c ? c.map(id => all.find(x => x[0] === id)).filter(Boolean) : all.filter(x => P.core.includes(x[0])); }
+  function strExtra(ph) { const ids = new Set(strCore(ph).map(x => x[0])); return strAll(ph).filter(x => !ids.has(x[0])); }
+  /* закрыт ли минимум за день: запоминаем в момент отметки, чтобы правка списка не ломала серию за прошлые дни */
+  function strMark(d) { const r = S.stretch[d]; if (!r) return; const c = strCore(phaseOf(d)); S.strOk[d] = c.length && c.every(x => r[x[0]]) ? 1 : 0; }
+  const strDone = d => { const r = S.stretch[d] || {}; return S.strOk[d] != null ? !!S.strOk[d] : P.core.every(id => r[id]); };
   function mainList(s, ph, w) {
     const cu = S.cust[custKey(ph, w)] || { rm: {}, add: [] }, srm = (s && s.rm) || {}, sadd = (s && s.add) || [];
     const base = ph[w].filter(it => !(cu.rm || {})[it[0]] && !srm[it[0]]);
@@ -281,7 +289,10 @@
     });
   }
   function absLevelFor(ph) { let L = Math.min(S.absLevel, P.abs.length - 1); while (L > 0 && (P.abs[L].from || 1) > ph.id) L--; return L; }
-  function absDone(s) { return !!s && s.absL != null && P.abs[s.absL].items.some(([id]) => doneSets((s.ex || {})[id]).length); }
+  /* пресс: S.absCust — свой набор [[id, подходы, повторы]] вместо уровня программы (null — по программе), s.absIt — каким набор был в эту тренировку */
+  function absItems(s, ph) { const L = s && s.absL != null ? s.absL : absLevelFor(ph), lvl = P.abs[L], items = (s && s.absL != null ? s.absIt : S.absCust) || lvl.items; return { L, lvl, items: items.filter(it => P.EX[it[0]]), own: items !== lvl.items }; }
+  function absEdit(fn) { const s = S.sessions[cur], list = fn(absItems(s, phaseOf(cur)).items.map(x => x.slice())); S.absCust = list; if (s) { if (list) s.absIt = list.map(x => x.slice()); else delete s.absIt; } save(); renderToday(); }
+  function absDone(s) { return !!s && s.absL != null && (s.absIt || P.abs[s.absL].items).some(([id]) => doneSets((s.ex || {})[id]).length); }
   /* кардио: s.cd — решение на день (1/0), S.noCardio — не показывать по умолчанию. Записанное не прячем */
   const cardioData = s => ((s && s.cardio) || []).some(c => num(c.km) || num(c.min) || num(c.rounds));
   const cardioOn = s => s && s.cd != null ? !!s.cd : cardioData(s) || !S.noCardio;
@@ -338,10 +349,10 @@
     const late = !s && cur > pl.due ? `<div class="note-card">Тренировка ${w} была по плану ${rel(pl.due)} — ничего, продолжаем с неё. Следующая сдвинется сама.</div>` : "";
     const list = mainList(s, ph, w);
     const warm = warmList(ph);
-    const strs = P.stretch.filter(x => x[4] <= ph.id && P.core.includes(x[0]));
+    const strs = strCore(ph);
     const sd = S.stretch[cur] || {};
     const cardio = (s && s.cardio && s.cardio.length) ? s.cardio : [{ type: "run", km: "", min: "" }];
-    const due = absDue(cur), L = s && s.absL != null ? s.absL : absLevelFor(ph), lvl = P.abs[L];
+    const due = absDue(cur), AB = absItems(s, ph), L = AB.L, lvl = AB.lvl;
     const g = GOALS[S.profile.goal] || GOALS.cut;
     let n = 0;
     W.innerHTML = late + checkCard(lt) + `
@@ -357,9 +368,11 @@
         ${due ? "" : `<button class="btn ghost small" data-abs="1">+ пресс сегодня</button><span class="muted small"> пресс уже был ${absCountWeek(cur)} раза на этой неделе</span>`}
       </div>
       ${due ? `<div class="block abs">
-        <div class="bh"><span class="bn">${++n}</span><h3>Пресс · ${esc(lvl.n)}</h3><button class="x-btn" data-abs="0" aria-label="Убрать пресс">убрать</button></div>
-        <p class="muted small">8–10 минут, отдых ${restFor("", "abs")} с. ${absCountWeek(cur) + 1}-й раз из 2 на этой неделе. Два раза подряд закроешь всё — откроется следующий уровень.</p>
-        <div class="exlist">${lvl.items.map((it, k) => exCard(it, k, s, ph, lt, "abs", it[0], L)).join("")}</div>
+        <div class="bh"><span class="bn">${++n}</span><h3>Пресс · ${esc(AB.own ? "свой набор" : lvl.n)}</h3><button class="x-btn" data-abs="0" aria-label="Убрать пресс">убрать</button></div>
+        <p class="muted small">8–10 минут, отдых ${restFor("", "abs")} с. ${absCountWeek(cur) + 1}-й раз из 2 на этой неделе. ${AB.own ? "Свой набор: уровни программы на паузе." : "Два раза подряд закроешь всё — откроется следующий уровень."}</p>
+        <div class="exlist">${AB.items.map((it, k) => exCard(it, k, s, ph, lt, "abs", it[0], L)).join("") || `<p class="muted small">Набор пустой. Добавь упражнения кнопкой ниже.</p>`}</div>
+        <button class="btn ghost full addex" id="absAdd">+ Добавить упражнение в пресс</button>
+        ${AB.own ? `<button class="btn ghost small" id="absReset" style="margin-top:10px">↺ пресс как в программе</button>` : ""}
       </div>` : ""}
       ${!cardioOn(s) ? `<button class="btn ghost full cd-add" id="cdOn">+ Кардио сегодня</button>` : `<div class="block" id="cdBlock">
         <div class="bh"><span class="bn">${++n}</span><h3>Кардио</h3><button class="x-btn" id="cdOff" aria-label="Убрать кардио">убрать</button></div>
@@ -370,7 +383,8 @@
       </div>`}
       <div class="block">
         <div class="bh"><span class="bn">${++n}</span><h3>Растяжка · 5 минут</h3><span class="bc">${strs.filter(x => sd[x[0]]).length}/${strs.length}</span></div>
-        <div class="checks">${strs.map(x => howItem("str", x[0], x[1], x[2], sd[x[0]])).join("")}</div>
+        <div class="checks">${strs.map(x => howItem("str", x[0], x[1], x[2], sd[x[0]])).join("") || `<p class="muted small">Растяжка пустая. Добавь упражнения кнопкой ниже.</p>`}</div>
+        <button class="btn ghost full addex" id="editStr">Изменить растяжку</button>
       </div>
       <div class="block">
         <div class="bh"><span class="bn">${++n}</span><h3>Итог</h3></div>
@@ -383,7 +397,7 @@
   }
 
   function restView(pl, ph) {
-    const strs = P.stretch.filter(x => x[4] <= ph.id && P.core.includes(x[0])), sd = S.stretch[cur] || {};
+    const strs = strCore(ph), sd = S.stretch[cur] || {};
     const fs = foodSum(cur), t = targets(), st = +S.steps[cur] || 0, g = GOALS[S.profile.goal] || GOALS.cut;
     return `<div class="card glow next">
         <div class="kicker">Следующая тренировка</div>
@@ -399,7 +413,8 @@
       </div>
       <div class="block">
         <div class="bh"><span class="bn">↺</span><h3>Растяжка · 5 минут</h3><span class="bc">${strs.filter(x => sd[x[0]]).length}/${strs.length}</span></div>
-        <div class="checks">${strs.map(x => howItem("str", x[0], x[1], x[2], sd[x[0]])).join("")}</div>
+        <div class="checks">${strs.map(x => howItem("str", x[0], x[1], x[2], sd[x[0]])).join("") || `<p class="muted small">Растяжка пустая. Добавь упражнения кнопкой ниже.</p>`}</div>
+        <button class="btn ghost full addex" id="editStr">Изменить растяжку</button>
       </div>`;
   }
 
@@ -459,7 +474,7 @@
         <div class="exn"><b>${esc(ex.n)}</b>${ex.sh ? `<span class="shb">плечо</span>` : ""}${s && s.swap && s.swap[orig] ? `<span class="swb">замена</span>` : ""}
           <div class="exm"><span class="tgt">${target}</span><span class="sug">${arrow}${isW ? (sg.v ? `${nf(sg.v)} ${sg.unit}` : "вес?") : `${sg.v} ${sg.unit}`}</span></div>
           <div class="why">${esc(isW && !sg.v ? "впиши рабочий вес — дальше сайт поведёт сам" : sg.why)}</div></div>
-        <div class="exb">${how ? `<button class="info" data-how="1" aria-label="Как делать">?</button>` : ex.cue ? `<button class="info" aria-label="Подсказка">i</button>` : ""}${ctx === "main" ? `<button class="swap" aria-label="Заменить">⇄</button><button class="exrm" aria-label="Убрать упражнение">✕</button>` : ""}</div>
+        <div class="exb">${how ? `<button class="info" data-how="1" aria-label="Как делать">?</button>` : ex.cue ? `<button class="info" aria-label="Подсказка">i</button>` : ""}${ctx === "main" ? `<button class="swap" aria-label="Заменить">⇄</button><button class="exrm" aria-label="Убрать упражнение">✕</button>` : ctx === "abs" ? `<button class="exrm" aria-label="Убрать из пресса">✕</button>` : ""}</div>
       </div>
       <div class="cue">${how ? howBody(how) : esc(ex.cue)}</div>
       <div class="sets">${rows}</div>
@@ -556,9 +571,12 @@
     const sw = t.closest(".swap");
     if (sw) { openSwap(sw.closest(".ex")); return; }
     const rmb = t.closest(".exrm");
-    if (rmb) { openRm(rmb.closest(".ex")); return; }
+    if (rmb) { const c = rmb.closest(".ex"); if (c.dataset.ctx === "abs") { absEdit(l => l.filter(x => x[0] !== c.dataset.id)); toast("Убрал из пресса"); return; } openRm(c); return; }
     if (t.id === "addEx") { openPick("add"); return; }
-    if (t.id === "editWarm") { warmOpen = null; renderWarm(); $("#warmDlg").showModal(); return; }
+    if (t.id === "absAdd") { openPick("abs"); return; }
+    if (t.id === "absReset") { absEdit(() => null); toast("Пресс снова по программе"); return; }
+    if (t.id === "editWarm") { openWarm("warm"); return; }
+    if (t.id === "editStr") { openWarm("str"); return; }
     if (t.id === "trainAnyway") { forceTrain[cur] = 1; renderToday(); return; }
     const ab = t.closest("[data-abs]");
     if (ab) { const s = sess(true); s.absForce = ab.dataset.abs === "1"; save(); renderToday(); return; }
@@ -594,7 +612,7 @@
     if (tick) {
       const card = tick.closest(".ex"), row = tick.closest(".set"), id = card.dataset.id, i = +row.dataset.i, sets = +card.dataset.sets;
       const s = sess(true); s.ph = phaseOf(cur).id;
-      if (card.dataset.ctx === "abs" && s.absL == null) s.absL = +card.dataset.lvl;
+      if (card.dataset.ctx === "abs" && s.absL == null) { s.absL = +card.dataset.lvl; if (S.absCust) s.absIt = S.absCust.map(x => x.slice()); }
       const e2 = s.ex[id] = s.ex[id] || { sets: [] };
       if (row.dataset.w != null) {
         const wu = e2.wu = e2.wu || [], z = wu[+row.dataset.w] = wu[+row.dataset.w] || {};
@@ -668,7 +686,7 @@
     if (t.closest(".task")) {
       const l = t.closest(".task"), id = l.dataset.id;
       if (l.dataset.kind === "warm") { const x = s(); x.warm[id] = t.checked ? 1 : 0; }
-      else { const d = S.stretch[cur] = S.stretch[cur] || {}; d[id] = t.checked ? 1 : 0; }
+      else { const d = S.stretch[cur] = S.stretch[cur] || {}; d[id] = t.checked ? 1 : 0; strMark(cur); }
       const k = l.dataset.kind; save(); renderToday(); fx($$(`#workout .task[data-kind="${k}"]`).find(x => x.dataset.id === id), "pop"); return;
     }
     if (t.closest(".set")) {
@@ -696,9 +714,9 @@
   });
 
   function absLevelUp() {
-    const L = S.absLevel, lvl = P.abs[L], next = P.abs[L + 1]; if (!next) return false;
+    const L = S.absLevel, lvl = P.abs[L], next = P.abs[L + 1]; if (!next || S.absCust) return false;
     if ((next.from || 1) > phaseOf(cur).id) return false;
-    const ds = sessDates().filter(d => d <= cur && S.sessions[d].absL === L && absDone(S.sessions[d])).slice(-2);
+    const ds = sessDates().filter(d => d <= cur && S.sessions[d].absL === L && !S.sessions[d].absIt && absDone(S.sessions[d])).slice(-2);
     if (ds.length < 2) return false;
     const ok = ds.every(d => lvl.items.every(([id, sets, reps]) => { const dn = doneSets(S.sessions[d].ex[id]); return dn.length >= sets && dn.every(x => (x.r || 0) >= +reps); }));
     if (ok) { S.absLevel = L + 1; return true; }
@@ -739,24 +757,24 @@
   function renderPick() {
     const q = normTxt($("#pkQ").value).split(/\s+/).filter(Boolean);
     const s = S.sessions[cur], ph = phaseOf(cur), w = s ? s.w : plannedFor(cur).w;
-    const inList = new Set(pickMode === "warm" ? warmList(ph).map(x => x[0].replace(/^ex:/, "")) : mainList(s, ph, w).map(x => x.it[0]));
+    const inList = new Set(pickMode === "warm" ? warmList(ph).map(x => x[0].replace(/^ex:/, "")) : pickMode === "abs" ? absItems(s, ph).items.map(x => x[0]) : mainList(s, ph, w).map(x => x.it[0]));
     const ids = Object.keys(P.EX).filter(id => {
       const ex = P.EX[id]; if (!ex.g || (ex.g === "warm" && pickMode !== "warm")) return false;
       if (pickGroup !== "all" && ex.g !== pickGroup) return false;
       const n = hay(id); return q.every(x => n.includes(x));
     }).sort((a, b) => (pickMode === "warm" ? (P.EX[b].g === "warm") - (P.EX[a].g === "warm") : 0) || (history(b).length > 0) - (history(a).length > 0) || P.EX[a].n.localeCompare(P.EX[b].n, "ru"));
     $("#pkList").innerHTML = ids.slice(0, 200).map(id => { const ex = P.EX[id], had = inList.has(id), lt = lastTop(id);
-      return `<button class="pk-item ${pickSel === id ? "on" : ""} ${had ? "had" : ""}" data-pk="${id}"><b>${esc(ex.n)}</b><span>${P.GROUPS[ex.g] || "Разминка"}${ex.sh ? " · плечо" : ""}${lt ? " · " + lt : ""}${had ? (pickMode === "warm" ? " · уже в разминке" : " · уже в тренировке") : ""}</span></button>`; }).join("") ||
+      return `<button class="pk-item ${pickSel === id ? "on" : ""} ${had ? "had" : ""}" data-pk="${id}"><b>${esc(ex.n)}</b><span>${P.GROUPS[ex.g] || "Разминка"}${ex.sh ? " · плечо" : ""}${lt ? " · " + lt : ""}${had ? (pickMode === "warm" ? " · уже в разминке" : pickMode === "abs" ? " · уже в прессе" : " · уже в тренировке") : ""}</span></button>`; }).join("") ||
       `<p class="muted small">Ничего не нашёл — попробуй другое слово.</p>`;
     $("#pkCnt").textContent = ids.length;
   }
   function openPick(mode) {
-    pickMode = mode; pickSel = null; pickGroup = "all"; $("#pkQ").value = "";
+    pickMode = mode; pickSel = null; pickGroup = mode === "abs" && P.GROUPS.abs ? "abs" : "all"; $("#pkQ").value = "";
     const s = S.sessions[cur], w = s ? s.w : plannedFor(cur).w;
-    $("#pkTitle").textContent = mode === "swap" ? "Заменить: " + P.EX[swapCard.dataset.orig].n : mode === "warm" ? "Добавить в разминку" : "Добавить упражнение";
-    $("#pickDlg .pk-keep").hidden = mode === "warm"; $("#pkSets").value = mode === "warm" ? 2 : 3;
+    $("#pkTitle").textContent = mode === "swap" ? "Заменить: " + P.EX[swapCard.dataset.orig].n : mode === "warm" ? "Добавить в разминку" : mode === "abs" ? "Добавить в пресс" : "Добавить упражнение";
+    $("#pickDlg .pk-keep").hidden = mode === "warm" || mode === "abs"; $("#pkSets").value = mode === "warm" ? 2 : 3;
     $("#pkOpts").hidden = mode === "swap"; $("#pkKeepW").textContent = w;
-    $("#pkGroups").innerHTML = [["all", "Все"], ...(mode === "warm" ? [["warm", "Разминка"]] : []), ...Object.entries(P.GROUPS)].map(([k, n]) => `<button data-g="${k}" class="${k === "all" ? "on" : ""}">${n}</button>`).join("");
+    $("#pkGroups").innerHTML = [["all", "Все"], ...(mode === "warm" ? [["warm", "Разминка"]] : []), ...Object.entries(P.GROUPS)].map(([k, n]) => `<button data-g="${k}" class="${k === pickGroup ? "on" : ""}">${n}</button>`).join("");
     $("#pkGo").disabled = true; $("#pkGo").textContent = mode === "swap" ? "Заменить" : "Добавить";
     renderPick(); $("#pickDlg").showModal();
   }
@@ -774,7 +792,12 @@
       const id = "ex:" + pickSel, ex = P.EX[pickSel], c = S.wcfg, n = Math.max(1, Math.min(10, +$("#pkSets").value || 2)), k = Math.max(1, +$("#pkReps").value || 10);
       const dose = ex.min ? `${k} мин` : `${n} × ${k}${ex.t === "t" ? " с" : ""}`;
       c.add = c.add.filter(x => x[0] !== id); c.add.push([id, ex.n, dose]); delete c.off[id]; delete c.edit[id];
-      save(); $("#pickDlg").close(); renderToday(); warmOpen = null; renderWarm(); $("#warmDlg").showModal(); toast("В разминке: " + esc(ex.n)); return;
+      save(); $("#pickDlg").close(); renderToday(); openWarm("warm"); toast("В разминке: " + esc(ex.n)); return;
+    }
+    if (pickMode === "abs") {
+      const id = pickSel, n = Math.max(1, Math.min(10, +$("#pkSets").value || 3)), k = Math.max(1, +$("#pkReps").value || 10);
+      $("#pickDlg").close(); absEdit(l => [...l.filter(x => x[0] !== id), [id, n, k]]); toast("В прессе: " + esc(P.EX[id].n));
+      setTimeout(() => { const c = $(`#workout .ex[data-ctx="abs"][data-id="${id}"]`); if (c) { c.scrollIntoView({ behavior: "smooth", block: "center" }); fx(c, "grow"); } }, 60); return;
     }
     const s = sess(true), ph = phaseOf(cur);
     if (pickMode === "swap") { const orig = swapCard.dataset.orig; s.swap = s.swap || {}; if (pickSel === orig) delete s.swap[orig]; else s.swap[orig] = pickSel; save(); $("#pickDlg").close(); renderToday(); toast("Заменено"); return; }
@@ -785,44 +808,64 @@
     save(); $("#pickDlg").close(); renderToday(); toast("Добавлено: " + esc(P.EX[pickSel].n));
     setTimeout(() => { const c = $(`#workout .ex[data-id="${pickSel}"]`); if (c) { c.scrollIntoView({ behavior: "smooth", block: "center" }); fx(c, "grow"); } }, 60);
   });
-  $("#pkClose").addEventListener("click", () => { $("#pickDlg").close(); if (pickMode === "warm") { renderWarm(); $("#warmDlg").showModal(); } });
+  $("#pkClose").addEventListener("click", () => { $("#pickDlg").close(); if (pickMode === "warm") openWarm("warm"); });
 
   /* ---------- warm-up editor ---------- */
-  let warmOpen = null;
+  let warmOpen = null, wmMode = "warm";
+  /* один редактор на два списка: разминка и минимум растяжки */
+  const WM = {
+    warm: {
+      title: "Разминка", hint: "Нажми на упражнение, чтобы поменять название или подходы. Разминка одна для A, B и C.", pl: "2 × 15", poolLbl: "Убранные", lib: true,
+      all: ph => warmAll(ph), list: ph => warmList(ph), pool: ph => warmAll(ph).filter(x => S.wcfg.off[x[0]]),
+      off(id) { const c = S.wcfg; if (id.startsWith("my:") || id.startsWith("ex:")) { c.add = c.add.filter(x => x[0] !== id); delete c.edit[id]; c.ord = c.ord.filter(x => x !== id); } else c.off[id] = 1; },
+      order(ids) { S.wcfg.ord = ids; }, edit(id, v) { S.wcfg.edit[id] = v; }, back(id) { delete S.wcfg.off[id]; },
+      own(id) { S.wcfg.add.push([id, "Моё упражнение", "2 × 10"]); },
+      reset() { S.wcfg = { off: {}, edit: {}, add: [], ord: [] }; return "Разминка снова как в программе"; }
+    },
+    str: {
+      title: "Растяжка", hint: "Это минимум: он стоит после тренировки и на вкладке растяжки. Нажми на упражнение, чтобы поменять название или время.", pl: "2 × 30 с", poolLbl: "Дополнительно · нажми, чтобы добавить в минимум", lib: false,
+      all: ph => strAll(ph), list: ph => strCore(ph), pool: ph => strExtra(ph),
+      off(id) { const c = S.scfg; c.core = strCore(phaseOf(cur)).map(x => x[0]).filter(x => x !== id); if (id.startsWith("my:")) { c.add = c.add.filter(x => x[0] !== id); delete c.edit[id]; } },
+      order(ids) { S.scfg.core = ids; }, edit(id, v) { S.scfg.edit[id] = v; }, back(id) { S.scfg.core = [...strCore(phaseOf(cur)).map(x => x[0]), id]; },
+      own(id) { const c = S.scfg; c.core = [...strCore(phaseOf(cur)).map(x => x[0]), id]; c.add.push([id, "Моё упражнение", "2 × 30 с"]); },
+      reset() { S.scfg = { core: null, edit: {}, add: [] }; return "Растяжка снова как в программе"; }
+    }
+  };
+  function openWarm(mode) { wmMode = mode; warmOpen = null; const m = WM[mode]; $("#warmDlg h3").textContent = m.title; $("#warmDlg p").textContent = m.hint; $("#wmLib").hidden = !m.lib; renderWarm(); if (!$("#warmDlg").open) $("#warmDlg").showModal(); }
   function renderWarm() {
-    const ph = phaseOf(cur), on = warmList(ph), off = warmAll(ph).filter(x => S.wcfg.off[x[0]]);
+    const m = WM[wmMode], ph = phaseOf(cur), on = m.list(ph), off = m.pool(ph);
     $("#wmList").innerHTML = on.map((x, i) => `<div class="wm ${warmOpen === x[0] ? "open" : ""}" data-id="${esc(x[0])}">
         <div class="wm-r"><button class="wm-t" data-wm="open" aria-label="Изменить: ${esc(x[1])}"><b>${esc(x[1])}</b><span>${esc(x[2])}</span></button>
         <button class="wm-b" data-wm="up" ${i ? "" : "disabled"} aria-label="Выше">↑</button><button class="wm-b" data-wm="down" ${i < on.length - 1 ? "" : "disabled"} aria-label="Ниже">↓</button><button class="wm-b x" data-wm="off" aria-label="Убрать">✕</button></div>
-        ${warmOpen === x[0] ? `<div class="wm-e"><label class="fld">Название<input data-f="0" maxlength="80" value="${esc(x[1])}"></label><label class="fld">Сколько<input data-f="1" maxlength="80" value="${esc(x[2])}" placeholder="2 × 15"></label></div>` : ""}
-      </div>`).join("") || `<p class="muted small">Пусто. Добавь из базы или впиши своё.</p>`;
-    $("#wmOff").innerHTML = off.length ? `<div class="sublbl">Убранные</div>` + off.map(x => `<button class="wm-back" data-back="${esc(x[0])}">+ ${esc(x[1])}</button>`).join("") : "";
+        ${warmOpen === x[0] ? `<div class="wm-e"><label class="fld">Название<input data-f="0" maxlength="80" value="${esc(x[1])}"></label><label class="fld">Сколько<input data-f="1" maxlength="80" value="${esc(x[2])}" placeholder="${m.pl}"></label></div>` : ""}
+      </div>`).join("") || `<p class="muted small">Пусто. Добавь ${m.lib ? "из базы или впиши своё" : "своё или верни из списка ниже"}.</p>`;
+    $("#wmOff").innerHTML = off.length ? `<div class="sublbl">${m.poolLbl}</div>` + off.map(x => `<button class="wm-back" data-back="${esc(x[0])}">+ ${esc(x[1])}</button>`).join("") : "";
   }
-  const warmSaved = () => { save(); renderToday(); };
+  const warmSaved = () => { if (wmMode === "str") { strMark(cur); strMark(today); } save(); renderToday(); if (wmMode === "str") renders.str(); };
   $("#wmList").addEventListener("click", e => {
     const b = e.target.closest("[data-wm]"); if (!b) return;
-    const id = b.closest(".wm").dataset.id, c = S.wcfg, k = b.dataset.wm;
+    const id = b.closest(".wm").dataset.id, m = WM[wmMode], k = b.dataset.wm;
     if (k === "open") { warmOpen = warmOpen === id ? null : id; renderWarm(); return; }
-    if (k === "off") { if (id.startsWith("my:") || id.startsWith("ex:")) { c.add = c.add.filter(x => x[0] !== id); delete c.edit[id]; c.ord = c.ord.filter(x => x !== id); } else c.off[id] = 1; }
-    else { const ids = warmList(phaseOf(cur)).map(x => x[0]), i = ids.indexOf(id), j = i + (k === "up" ? -1 : 1); if (j < 0 || j >= ids.length) return; [ids[i], ids[j]] = [ids[j], ids[i]]; c.ord = ids; }
+    if (k === "off") m.off(id);
+    else { const ids = m.list(phaseOf(cur)).map(x => x[0]), i = ids.indexOf(id), j = i + (k === "up" ? -1 : 1); if (j < 0 || j >= ids.length) return; [ids[i], ids[j]] = [ids[j], ids[i]]; m.order(ids); }
     warmSaved(); renderWarm();
   });
   $("#wmList").addEventListener("input", e => {
     const f = e.target.dataset.f; if (f == null) return;
-    const id = e.target.closest(".wm").dataset.id, x = warmAll(phaseOf(cur)).find(y => y[0] === id); if (!x) return;
+    const id = e.target.closest(".wm").dataset.id, m = WM[wmMode], x = m.all(phaseOf(cur)).find(y => y[0] === id); if (!x) return;
     const v = [x[1], x[2]]; v[+f] = e.target.value.trim(); if (!v[0]) return;
-    S.wcfg.edit[id] = v; save();
+    m.edit(id, v); save();
     const t = e.target.closest(".wm").querySelector(".wm-t"); t.children[0].textContent = v[0]; t.children[1].textContent = v[1];
   });
-  $("#wmOff").addEventListener("click", e => { const b = e.target.closest("[data-back]"); if (!b) return; delete S.wcfg.off[b.dataset.back]; warmSaved(); renderWarm(); });
+  $("#wmOff").addEventListener("click", e => { const b = e.target.closest("[data-back]"); if (!b) return; WM[wmMode].back(b.dataset.back); warmSaved(); renderWarm(); });
   $("#wmLib").addEventListener("click", () => { $("#warmDlg").close(); openPick("warm"); });
   $("#wmOwn").addEventListener("click", () => {
-    const id = "my:" + Date.now().toString(36); S.wcfg.add.push([id, "Моё упражнение", "2 × 10"]); warmOpen = id; warmSaved(); renderWarm();
+    const id = "my:" + Date.now().toString(36); WM[wmMode].own(id); warmOpen = id; warmSaved(); renderWarm();
     const i = $("#wmList .wm.open input"); if (i) { i.scrollIntoView({ block: "center" }); i.focus(); i.select(); }
   });
-  $("#wmReset").addEventListener("click", () => { S.wcfg = { off: {}, edit: {}, add: [], ord: [] }; warmOpen = null; warmSaved(); renderWarm(); toast("Разминка снова как в программе"); });
+  $("#wmReset").addEventListener("click", () => { const t = WM[wmMode].reset(); warmOpen = null; warmSaved(); renderWarm(); toast(t); });
   $("#wmClose").addEventListener("click", () => { $("#warmDlg").close(); });
-  $("#warmDlg").addEventListener("close", () => renderToday());
+  $("#warmDlg").addEventListener("close", () => { renderToday(); if (wmMode === "str") renders.str(); });
   function openRm(card) {
     rmCard = card; const s = S.sessions[cur], w = s ? s.w : plannedFor(cur).w;
     $("#rmTitle").textContent = "Убрать: " + P.EX[card.dataset.id].n; $("#rmForeverW").textContent = w; $("#rmDlg").showModal();
@@ -1119,29 +1162,29 @@
   });
 
   renders.str = function () {
-    const ph = phaseOf(today), items = P.stretch.filter(x => x[4] <= ph.id), d = S.stretch[today] || {};
-    const core = items.filter(x => P.core.includes(x[0])), extra = items.filter(x => !P.core.includes(x[0]));
+    const ph = phaseOf(today), d = S.stretch[today] || {};
+    const core = strCore(ph), extra = strExtra(ph);
     const done = core.filter(x => d[x[0]]).length;
     $("#strTitle").textContent = `Сегодня · минимум ${done}/${core.length}`;
-    $("#strBar").style.width = Math.round(done / core.length * 100) + "%";
-    $("#strList").innerHTML = `<div class="sublbl">Минимум · 5 минут · каждый день</div>` + core.map(x => howItem("strd", x[0], x[1], x[2], d[x[0]])).join("") +
-      `<div class="sublbl">Дополнительно · когда есть время</div>` + extra.map(x => howItem("strd", x[0], x[1], x[2], d[x[0]])).join("");
-    const coreDone = r => core.every(x => r[x[0]]);
-    let st = 0; for (let k = 0; k < 400; k++) { const r = S.stretch[addDays(today, -k)] || {}; if (coreDone(r)) st++; else if (k > 0) break; }
+    $("#strBar").style.width = (core.length ? Math.round(done / core.length * 100) : 0) + "%";
+    $("#strList").innerHTML = `<div class="sublbl">Минимум · 5 минут · каждый день</div>` + (core.map(x => howItem("strd", x[0], x[1], x[2], d[x[0]])).join("") || `<p class="muted small">Минимум пустой. Добавь упражнения кнопкой ниже.</p>`) +
+      (extra.length ? `<div class="sublbl">Дополнительно · когда есть время</div>` + extra.map(x => howItem("strd", x[0], x[1], x[2], d[x[0]])).join("") : "") +
+      `<button class="btn ghost full addex" data-stred="1">Изменить растяжку</button>`;
+    let st = 0; for (let k = 0; k < 400; k++) { if (strDone(addDays(today, -k))) st++; else if (k > 0) break; }
     $("#streak").textContent = st ? `🔥 ${st} ${plural(st, "день", "дня", "дней")} подряд` : "серия начнётся сегодня";
     const start = addDays(monday(today), -77);
-    let h = ""; for (let k = 0; k < 84; k++) { const dd = addDays(start, k); const r = S.stretch[dd] || {}; const c = Object.values(r).filter(Boolean).length; h += `<i class="${coreDone(r) ? "f" : c ? "p" : ""} ${dd === today ? "td" : ""}" title="${nice(dd)}: ${c}"></i>`; }
+    let h = ""; for (let k = 0; k < 84; k++) { const dd = addDays(start, k); const r = S.stretch[dd] || {}; const c = Object.values(r).filter(Boolean).length; h += `<i class="${strDone(dd) ? "f" : c ? "p" : ""} ${dd === today ? "td" : ""}" title="${nice(dd)}: ${c}"></i>`; }
     $("#strHeat").innerHTML = h;
   };
   $("#strList").addEventListener("click", e => {
+    if (e.target.closest("[data-stred]")) { openWarm("str"); return; }
     const qb = e.target.closest(".qbtn"); if (!qb) return;
     const it = qb.closest(".witem"); it.classList.toggle("open"); qb.textContent = it.classList.contains("open") ? "×" : "?";
   });
   $("#strList").addEventListener("change", e => {
     const l = e.target.closest(".task"); if (!l) return;
-    const d = S.stretch[today] = S.stretch[today] || {}; d[l.dataset.id] = e.target.checked ? 1 : 0; save();
-    const items = P.stretch.filter(x => x[4] <= phaseOf(today).id && P.core.includes(x[0]));
-    if (items.every(x => d[x[0]]) && e.target.checked && P.core.includes(l.dataset.id)) { confetti(60); toast("Минимум растяжки закрыт 🧘"); }
+    const was = strDone(today), d = S.stretch[today] = S.stretch[today] || {}; d[l.dataset.id] = e.target.checked ? 1 : 0; strMark(today); save();
+    if (!was && strDone(today) && e.target.checked) { confetti(60); toast("Минимум растяжки закрыт 🧘"); }
     renders.str();
   });
 
