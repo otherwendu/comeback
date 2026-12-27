@@ -9,9 +9,9 @@
   const WD = ["Вс", "Пн", "Вт", "Ср", "Чт", "Пт", "Сб"];
   const MON = ["янв", "фев", "мар", "апр", "мая", "июн", "июл", "авг", "сен", "окт", "ноя", "дек"];
   const GOALS = {
-    cut: { n: "Сушка", f: .8, p: 2.0, rate: -0.6, steps: 10000 },
-    recomp: { n: "Рекомпозиция", f: .92, p: 2.0, rate: -0.2, steps: 9000 },
-    mass: { n: "Масса", f: 1.1, p: 1.8, rate: 0.25, steps: 7000 }
+    cut: { n: "Сушка", f: .8, fat: .8, p: 2.0, rate: -0.6, steps: 10000 },
+    recomp: { n: "Рекомпозиция", f: .92, fat: .9, p: 2.0, rate: -0.2, steps: 9000 },
+    mass: { n: "Масса", f: 1.1, fat: 1, p: 1.8, rate: 0.25, steps: 7000 }
   };
   const ACTS = [[1.4, "Сидячая работа"], [1.55, "На ногах"], [1.7, "Тяжёлый труд"]];
   const REST = { cut: [120, 60, 40], recomp: [120, 75, 45], mass: [150, 90, 45] };
@@ -25,7 +25,7 @@
   function norm() {
     S.sessions = S.sessions || {}; S.stretch = S.stretch || {}; S.bw = S.bw || []; S.gates = S.gates || {}; S.shift = S.shift || 0;
     S.profile = Object.assign({}, P.profile, S.profile || {}); S.waist = S.waist || []; S.food = S.food || {}; S.steps = S.steps || {};
-    S.prs = S.prs || []; S.check = S.check || {}; S.absLevel = S.absLevel || 0; S.adj = S.adj || 0; S.water = S.water || {}; S.cust = S.cust || {}; S.tennis = S.tennis || {};
+    S.prs = S.prs || []; S.check = S.check || {}; S.absLevel = S.absLevel || 0; S.adj = S.adj || 0; S.water = S.water || {}; S.cust = S.cust || {}; S.tennis = S.tennis || {}; S.dishes = S.dishes || []; S.sides = S.sides || {};
     S.wcfg = S.wcfg || {}; ["off", "edit"].forEach(k => S.wcfg[k] = S.wcfg[k] || {}); ["add", "ord"].forEach(k => S.wcfg[k] = S.wcfg[k] || []);
     S.scfg = S.scfg || {}; S.scfg.edit = S.scfg.edit || {}; S.scfg.add = S.scfg.add || []; S.scfg.core = S.scfg.core || null; S.strOk = S.strOk || {}; S.absCust = Array.isArray(S.absCust) ? S.absCust : null;
   }
@@ -156,13 +156,15 @@
     let n = 0, d = 0; xs.forEach((x, i) => { n += (x - mx) * (ys[i] - my); d += (x - mx) ** 2; });
     return { rate: d ? n / d * 7 : 0, span: diffDays(pts[0][0], lastD), n: pts.length };
   }
-  function targets() {
-    const pr = S.profile, g = GOALS[pr.goal] || GOALS.cut, w = curWeight();
+  /* Теннис: считаем с запасом вниз, около 0,06 ккал на кг веса в минуту с учётом пауз. */
+  function tennisBurn(d) { const min = (S.tennis[d] || []).reduce((a, x) => a + (+x.min || 0), 0), w = curWeight(); return min ? { min, kcal: Math.round(min * .06 * w / 10) * 10 } : null; }
+  function targets(d) {
+    const pr = S.profile, g = GOALS[pr.goal] || GOALS.cut, w = curWeight(), tn = d ? tennisBurn(d) : null, up = tn && pr.goal !== "cut" ? tn.kcal : 0;
     const bmr = 10 * w + 6.25 * (+pr.h || 178) - 5 * (+pr.age || 27) + 5, tdee = bmr * (+pr.act || 1.55);
-    const kcal = Math.round((tdee * g.f + S.adj) / 10) * 10, p = Math.round(w * g.p), f = Math.round(w * .8);
-    return { kcal, p, f, c: Math.max(0, Math.round((kcal - p * 4 - f * 9) / 4)), bmr, tdee, w, g };
+    const kcal = Math.round((tdee * g.f + S.adj) / 10) * 10 + up, p = Math.round(w * g.p), f = Math.round(w * (g.fat || .8));
+    return { kcal, p, f, c: Math.max(0, Math.round((kcal - p * 4 - f * 9) / 4)), bmr, tdee, w, g, tn, up };
   }
-  const foodSum = d => (S.food[d] || []).reduce((a, x) => ({ k: a.k + (+x.k || 0), p: a.p + (+x.p || 0) }), { k: 0, p: 0 });
+  const foodSum = d => (S.food[d] || []).reduce((a, x) => ({ k: a.k + (+x.k || 0), p: a.p + (+x.p || 0), f: a.f + (+x.f || 0), c: a.c + (+x.c || 0) }), { k: 0, p: 0, f: 0, c: 0 });
   const waterGoal = () => Math.round(curWeight() * 35 / 250) * 250;
 
   /* ---------- svg bits ---------- */
@@ -175,7 +177,7 @@
   /* ---------- hero ---------- */
   function heroStats() { try { heroStatsInner(); } catch (e) { console.error(e); } }
   function heroStatsInner() {
-    const t = targets(), fs = foodSum(today);
+    const t = targets(today), fs = foodSum(today);
     const wl = weekLoad();
     $("#heroRings").innerHTML =
       `<div class="hr"><div class="dwrap">${dumbbell(wl.done, wl.n)}</div><em>тренировки<br>за неделю</em></div>` +
@@ -443,7 +445,8 @@
     /* e.n — сколько рабочих подходов сегодня (если меняли кнопками), e.wu — разминочные: лежат отдельно и в прогресс, тоннаж и рекорды не идут */
     const n = Math.max(1, e.n || sets), rmB = `<button class="srm" aria-label="Убрать подход">✕</button>`;
     const target = `${n} × ${reps}${isT ? " с" : ""}`;
-    let rows = "", lastKg = null;
+    const mm = P.M[id] || {}, sideOk = isW && ctx === "main" && ["ch", "dl", "bi", "tri", "bk", "tr"].some(z => mm[z]), side = sideOk && !!S.sides[id];
+    let rows = "", lastKg = null, lastKr = side ? lastRight(id, cur) : null;
     (e.wu || []).forEach((x, i) => {
       x = x || {};
       rows += `<div class="set wu ${x.done ? "on" : ""}" data-w="${i}">
@@ -463,6 +466,7 @@
         ${isW ? `<label class="in"><input type="number" inputmode="decimal" step="0.5" class="kg" value="${kgVal}"><em>кг</em></label>` : `<span class="in ghostin">${isT ? "время" : "свой вес"}</span>`}
         <label class="in"><input type="number" inputmode="numeric" class="r" value="${rVal}"><em>${isT ? "с" : "повт"}</em></label>
         <button class="tick" aria-label="Подход ${i + 1} сделан"></button>${rmB}
+        ${side ? (() => { if (x.kr != null) lastKr = x.kr; return `<span class="si sr">П</span><label class="in arm"><input type="number" inputmode="decimal" step="0.5" class="kgr" value="${x.kr != null ? x.kr : lastKr != null ? lastKr : ""}" placeholder="—" aria-label="Правая, кг"><em>кг</em></label><label class="in arm"><input type="number" inputmode="numeric" class="rr" value="${x.rr != null ? x.rr : ""}" placeholder="—" aria-label="Правая, повторы"><em>повт</em></label><span class="sr-t">правая</span>`; })() : ""}
         <div class="feel">${FEELS.map(([f, em, t]) => `<button data-f="${f}" class="${x.f === f ? "on" : ""}">${em} ${t}</button>`).join("")}</div>
       </div>`;
     }
@@ -477,10 +481,26 @@
         <div class="exb">${how ? `<button class="info" data-how="1" aria-label="Как делать">?</button>` : ex.cue ? `<button class="info" aria-label="Подсказка">i</button>` : ""}${ctx === "main" ? `<button class="swap" aria-label="Заменить">⇄</button><button class="exrm" aria-label="Убрать упражнение">✕</button>` : ctx === "abs" ? `<button class="exrm" aria-label="Убрать из пресса">✕</button>` : ""}</div>
       </div>
       <div class="cue">${how ? howBody(how) : esc(ex.cue)}</div>
+      ${side ? `<div class="side-h">Верхняя строка — левая рука, строка «П» — правая.</div>` : ""}
       <div class="sets">${rows}</div>
       <div class="setbar"><button data-sa="w">+ разминочный</button><button data-sa="s">+ подход</button><button data-sa="x">− убрать</button></div>
+      ${sideOk ? `<button class="sidebtn ${side ? "on" : ""}" data-side="1">${side ? "✓ Правая рука отдельно" : "Правая рука отдельно"}</button>` : ""}
       <div class="painline"><span>Боль в плече</span><div class="painrow">${painChips(e.pain)}</div></div>
     </div>`;
+  }
+  function lastRight(id, before) {
+    const ds = sessDates().filter(d => d < before).reverse();
+    for (const d of ds) { const st = ((S.sessions[d].ex || {})[id] || {}).sets || []; for (let i = st.length - 1; i >= 0; i--) if (st[i] && st[i].kr != null) return st[i].kr; }
+    return null;
+  }
+  function sideStats() {
+    const e1 = (kg, r) => kg * (1 + r / 30), out = {};
+    sessDates().forEach(d => Object.entries(S.sessions[d].ex || {}).forEach(([id, e]) => {
+      if (!P.EX[id]) return; let L = null, R = null;
+      doneSets(e).forEach(x => { if (x.kr != null && x.rr && x.kg != null && x.r) { const l = e1(x.kg, x.r), r = e1(x.kr, x.rr); if (!L || l > L.v) L = { v: l, kg: x.kg, r: x.r }; if (!R || r > R.v) R = { v: r, kg: x.kr, r: x.rr }; } });
+      if (L && R && L.v > 0) (out[id] = out[id] || []).push({ d, L, R, pct: Math.round(R.v / L.v * 100) });
+    }));
+    return out;
   }
   function howBody(h) {
     return `${h.svg || ""}<ol>${h.steps.map(t => `<li>${esc(t)}</li>`).join("")}</ol>` +
@@ -580,6 +600,8 @@
     if (t.id === "trainAnyway") { forceTrain[cur] = 1; renderToday(); return; }
     const ab = t.closest("[data-abs]");
     if (ab) { const s = sess(true); s.absForce = ab.dataset.abs === "1"; save(); renderToday(); return; }
+    const sdb = t.closest("[data-side]");
+    if (sdb) { const id = sdb.closest(".ex").dataset.id; if (S.sides[id]) delete S.sides[id]; else S.sides[id] = 1; save(); renderToday(); return; }
     const sa = t.closest("[data-sa]");
     if (sa) {
       const card = sa.closest(".ex"), id = card.dataset.id, a = sa.dataset.sa, ex = P.EX[id];
@@ -625,6 +647,7 @@
       x.done = !x.done;
       const kg = $(".kg", row); if (kg) x.kg = num(kg.value);
       x.r = num($(".r", row).value);
+      const kr = $(".kgr", row), rr = $(".rr", row); if (kr && kr.value !== "") x.kr = num(kr.value); if (rr && rr.value !== "") x.rr = num(rr.value);
       row.classList.toggle("on", x.done); row.classList.toggle("just", x.done);
       if (x.done) {
         if (navigator.vibrate) navigator.vibrate(15);
@@ -694,6 +717,12 @@
       const e2 = x.ex[id] = x.ex[id] || { sets: [] };
       if (row.dataset.w != null) { const wu = e2.wu = e2.wu || [], z = wu[+row.dataset.w] = wu[+row.dataset.w] || {}; if (t.classList.contains("kg")) z.kg = num(t.value); else z.r = num(t.value); save(); return; }
       const st = e2.sets[i] = e2.sets[i] || {};
+      if (t.classList.contains("kgr") || t.classList.contains("rr")) {
+        const v = t.value === "" ? null : num(t.value);
+        if (t.classList.contains("kgr")) { if (v == null) delete st.kr; else st.kr = v; $$(".set", card).forEach(r2 => { if (+r2.dataset.i > i && !r2.classList.contains("on")) { const k = $(".kgr", r2); if (k) k.value = t.value; } }); }
+        else if (v == null) delete st.rr; else st.rr = v;
+        save(); return;
+      }
       if (t.classList.contains("kg")) st.kg = num(t.value); else st.r = num(t.value);
       // заполнить вес в следующих неотмеченных подходах
       if (t.classList.contains("kg")) $$(".set", card).forEach(r2 => { if (+r2.dataset.i > i && !r2.classList.contains("on")) { const k = $(".kg", r2); if (k) k.value = t.value; } });
@@ -895,36 +924,193 @@
   let fday = today;
   $("#fDate").value = fday;
   $("#fDate").addEventListener("change", e => { fday = e.target.value || today; renders.food(); fillUp("#t-food"); });
+  /* Чем добрать остаток: продукты на 100 г или на штуку. */
+  const FILL = {
+    breast: { n: "Куриная грудка готовая", u: "г", k: 165, p: 31, f: 3.6, c: 0, step: 50, min: 100, max: 300 },
+    tuna: { n: "Тунец в своём соку", u: "г", k: 96, p: 21, f: 1.2, c: 0, step: 65, min: 130, max: 260, hint: "банка" },
+    whey: { n: "Протеин на воде", u: "порц", k: 120, p: 24, f: 1.5, c: 3, step: 1, min: 1, max: 2 },
+    cott: { n: "Творог 5%", u: "г", k: 121, p: 17, f: 5, c: 1.8, step: 100, min: 100, max: 300 },
+    eggs: { n: "Яйца варёные", u: "шт", k: 78, p: 6.3, f: 5.3, c: .4, step: 1, min: 2, max: 4 },
+    buck: { n: "Гречка варёная", u: "г", k: 110, p: 4.2, f: 1.1, c: 21, step: 50, min: 150, max: 350 },
+    rice: { n: "Рис варёный", u: "г", k: 130, p: 2.7, f: .3, c: 28, step: 50, min: 150, max: 300 },
+    banana: { n: "Банан", u: "шт", k: 105, p: 1.3, f: .4, c: 27, step: 1, min: 1, max: 2 },
+    nuts: { n: "Миндаль", u: "г", k: 580, p: 19, f: 50, c: 10, step: 15, min: 15, max: 45 }
+  };
+  function fillPlan(R) {
+    const L = { k: R.k, p: R.p, f: R.f, c: R.c }, out = [];
+    const take = (id, want, key) => {
+      const it = FILL[id], per = it.u === "г" ? 100 : 1; if (out.some(x => x.id === id)) return;
+      let q = Math.min(want / it[key], L.k / it.k) * per; q = Math.min(it.max, Math.round(q / it.step) * it.step); if (q < it.min) return;
+      const m = q / per, x = { id, n: it.n, q, u: it.u, hint: it.hint, k: it.k * m, p: it.p * m, f: it.f * m, c: it.c * m };
+      out.push(x); ["k", "p", "f", "c"].forEach(z => L[z] -= x[z]);
+    };
+    if (L.p >= 12) { const tight = L.k / L.p < 7; (tight ? ["breast", "tuna", "whey"] : ["breast", "cott", "eggs"]).forEach(id => { if (L.p >= 12 && out.length < 2) take(id, L.p, "p"); }); }
+    if (L.c >= 25 && L.k >= 120) take(L.c >= 45 && L.k >= 220 ? (S.profile.goal === "mass" ? "rice" : "buck") : "banana", L.c, "c");
+    if (L.c >= 25 && L.k >= 100 && out.length < 3) take("banana", L.c, "c");
+    if (L.f >= 9 && L.k >= 90) take("nuts", L.f, "f");
+    return { out, left: L };
+  }
+  const g1 = v => nf(Math.round(v * 10) / 10), bju = x => `Б ${int(x.p)} · Ж ${int(x.f)} · У ${int(x.c)}`;
   renders.food = function () {
-    const t = targets(), sum = foodSum(fday), list = S.food[fday] || [], g = t.g;
+    const t = targets(fday), sum = foodSum(fday), list = S.food[fday] || [], g = t.g;
     $("#foodTitle").textContent = fday === today ? "Сегодня" : `${WD[parse(fday).getDay()]}, ${nice(fday)}`;
+    $$("#fGoal button").forEach(b => b.classList.toggle("on", b.dataset.g === S.profile.goal));
     $("#kcalRing").innerHTML = ring(sum.k / t.kcal, 150, 13, sum.k > t.kcal * 1.05 ? "over" : "r2", `<b>${int(sum.k)}</b><span>из ${int(t.kcal)} ккал</span>`);
     const bar = (lbl, v, max, cls) => `<div class="mb"><div class="mbh"><span>${lbl}</span><b>${int(v)} / ${int(max)} г</b></div><div class="bar ${cls}"><i style="width:${Math.min(100, v / max * 100)}%"></i></div></div>`;
-    $("#macroBars").innerHTML = bar("Белок", sum.p, t.p, "p") + `<div class="mb muted small">Жиры ~${t.f} г · углеводы ~${t.c} г — считать не обязательно, главное калории и белок.</div>`;
-    const lk = t.kcal - sum.k, lp = t.p - sum.p;
-    $("#foodLeft").innerHTML = !list.length ? `Норма на день: <b>${int(t.kcal)} ккал</b> и <b>${t.p} г белка</b>. Кидай еду в ИИ и вписывай итог.` :
-      lk >= 0 ? `Осталось <b>${int(lk)} ккал</b>${lp > 0 ? ` и <b>${int(lp)} г белка</b> — добирай белком: творог, курица, яйца.` : " — белок добран 💪"}` :
-        `Перебор <b>${int(-lk)} ккал</b>. Не страшно: смотрим среднее за неделю.`;
-    $("#fList").innerHTML = list.map((x, i) => `<div class="li"><span>${esc(x.n || "Запись " + (i + 1))}</span><b>${int(x.k)} ккал · ${int(x.p)} г</b><button class="del" data-del="${i}" aria-label="Удалить">×</button></div>`).join("");
+    $("#macroBars").innerHTML = bar("Белки", sum.p, t.p, "p") + bar("Жиры", sum.f, t.f, "f") + bar("Углеводы", sum.c, t.c, "c");
+    const R = { k: t.kcal - sum.k, p: t.p - sum.p, f: t.f - sum.f, c: t.c - sum.c }, old = list.some(x => x.f == null && x.c == null);
+    $("#foodLeft").innerHTML = !list.length ? `Цель на день для «${g.n.toLowerCase()}»: <b>${int(t.kcal)} ккал</b> · белки <b>${t.p} г</b> · жиры <b>${t.f} г</b> · углеводы <b>${t.c} г</b>.` :
+      R.k < -t.kcal * .05 ? `Перебор <b>${int(-R.k)} ккал</b>. Не страшно: смотрим среднее за неделю.` :
+        R.k <= 50 && R.p <= 10 ? "Норма на сегодня закрыта 💪" :
+          `Осталось <b>${int(Math.max(0, R.k))} ккал</b> · белки <b>${int(Math.max(0, R.p))} г</b> · жиры <b>${int(Math.max(0, R.f))} г</b> · углеводы <b>${int(Math.max(0, R.c))} г</b>`;
+    let plan = "";
+    if (list.length && R.k >= -t.kcal * .05 && !(R.k <= 50 && R.p <= 10)) {
+      if (R.k < 110 && R.p > 10) plan = `<div class="fp-h">Чем добрать</div><div class="fp-n">Калорий почти не осталось, а белка не хватает ${int(R.p)} г. Самое лёгкое: протеин на воде или 100–150 г куриной грудки.</div>`;
+      else { const pl = fillPlan(R); if (pl.out.length) plan = `<div class="fp-h">Чем добрать</div>` + pl.out.map(x => `<div class="fp"><span>${x.n}<em>${x.u === "г" ? `${x.q} г${x.hint ? ` · ${x.hint}` : ""}` : `${x.q} ${x.u === "шт" ? "шт" : plural(x.q, "порция", "порции", "порций")}`}</em></span><b>${int(x.k)} ккал</b><i>${bju(x)}</i></div>`).join("") +
+        `<div class="fp-n">После этого останется около ${int(Math.max(0, pl.left.k))} ккал${pl.left.p > 12 ? ` и ${int(pl.left.p)} г белка` : ""}. Цифры средние, смотри по упаковке.</div>`; }
+    }
+    if (t.tn) plan += `<div class="fp-n">🎾 Теннис ${hm(t.tn.min)}: примерно ${int(t.tn.kcal)} ккал. ${t.up ? "Норма на этот день поднята на столько же." : "На сушке норму не поднимаю: пусть идёт в дефицит."}</div>`;
+    $("#foodPlan").innerHTML = plan + (old ? `<div class="fp-n">В старых записях за этот день нет жиров и углеводов, поэтому эти полоски занижены.</div>` : "");
+    $("#fList").innerHTML = list.map((x, i) => `<div class="li fd"><span>${esc(x.n || "Запись " + (i + 1))}<em>${x.f == null && x.c == null ? `Б ${int(x.p)}` : bju({ p: +x.p || 0, f: +x.f || 0, c: +x.c || 0 })}</em></span><b>${int(x.k)} ккал</b><button class="del" data-del="${i}" aria-label="Удалить">×</button></div>`).join("");
     $("#fSteps").value = S.steps[fday] || "";
     $("#stepsGoal").textContent = `цель ${int(g.steps)}`;
     $("#stepsBar").style.width = Math.min(100, (+S.steps[fday] || 0) / g.steps * 100) + "%";
     const wg = waterGoal(), wv = +S.water[fday] || 0, cups = Math.ceil(wg / 250);
     $("#waterGoal").textContent = `${int(wv)} / ${int(wg)} мл`;
     $("#water").innerHTML = Array.from({ length: cups }, (_, i) => `<i class="${i < Math.round(wv / 250) ? "on" : ""}"></i>`).join("");
-    drawFoodWeek(t);
+    drawFoodWeek(targets()); renderDishes();
   };
   $("#t-food").addEventListener("click", e => {
     const b = e.target.closest("[data-wt]"); if (!b) return;
     S.water[fday] = Math.max(0, (+S.water[fday] || 0) + +b.dataset.wt); if (!S.water[fday]) delete S.water[fday];
     save(); renders.food(); if (+b.dataset.wt > 0 && S.water[fday] >= waterGoal() && S.water[fday] - +b.dataset.wt < waterGoal()) { confetti(40); toast("💧 Норма воды на сегодня"); }
   });
+
+  /* ---------- мои блюда: всё, что записано с названием; тап добавляет на день ---------- */
+  let dishEdit = false;
+  function renderDishes() {
+    if (!S.dishes.length) dishEdit = false;
+    const a = S.dishes.map((x, i) => ({ x, i })).sort((p, q) => (q.x.u || 0) - (p.x.u || 0) || String(q.x.t || "").localeCompare(String(p.x.t || "")));
+    $("#fDishes").innerHTML = !a.length ? "" : `<div class="row between"><span class="fp-h">Мои блюда</span><button class="dz-ed" data-dzed="1">${dishEdit ? "готово" : "убрать лишние"}</button></div>
+      <div class="dz ${dishEdit ? "ed" : ""}">${a.map(({ x, i }) => `<button class="rchip" data-dish="${i}">${dishEdit ? "✕ " : ""}${esc(x.n)}<em>${int(x.k)} ккал</em></button>`).join("")}</div>
+      <div class="fp-n">${dishEdit ? "Тап по блюду убирает его из списка. Записи за прошлые дни останутся." : "Тап по блюду сразу записывает его на этот день."}</div>`;
+  }
+  function keepDish(e) {
+    if (!e.n) return; const key = e.n.toLowerCase(), d = S.dishes.find(x => String(x.n).toLowerCase() === key);
+    if (d) { Object.assign(d, { k: e.k, p: e.p, f: e.f, c: e.c, t: today, u: (d.u || 0) + 1 }); return; }
+    S.dishes.push({ n: e.n, k: e.k, p: e.p, f: e.f, c: e.c, t: today, u: 1 });
+    if (S.dishes.length > 24) { const worst = S.dishes.slice(0, -1).sort((a, b) => (a.u || 0) - (b.u || 0) || String(a.t || "").localeCompare(String(b.t || "")))[0]; S.dishes.splice(S.dishes.indexOf(worst), 1); }
+  }
+  $("#fDishes").addEventListener("click", e => {
+    if (e.target.closest("[data-dzed]")) { dishEdit = !dishEdit; renderDishes(); return; }
+    const b = e.target.closest("[data-dish]"); if (!b) return; const x = S.dishes[+b.dataset.dish]; if (!x) return;
+    if (dishEdit) { S.dishes.splice(+b.dataset.dish, 1); save(); renderDishes(); return; }
+    (S.food[fday] = S.food[fday] || []).push({ n: x.n, k: +x.k || 0, p: +x.p || 0, f: +x.f || 0, c: +x.c || 0 }); x.u = (x.u || 0) + 1; x.t = today;
+    save(); renders.food(); heroStats(); toast(`Записал: ${esc(x.n)} 🍽`);
+  });
+
+  /* ---------- запись еды: за порцию или на 100 г ---------- */
+  let fMode = "t", fromPhoto = false;
+  const FF = ["#fK", "#fP", "#fF", "#fC"];
+  function setFMode(m) { fMode = m; $$("#fMode button").forEach(b => b.classList.toggle("on", b.dataset.fm === m)); $("#fWRow").hidden = m !== "h"; foodTotal(); }
+  function foodForm() {
+    const v = FF.map(id => num($(id).value)), w = num($("#fW").value), m = fMode === "h" ? (w || 0) / 100 : 1;
+    const r1 = x => Math.round((x || 0) * m * 10) / 10;
+    return { raw: v, w, k: Math.round((v[0] || 0) * m), p: r1(v[1]), f: r1(v[2]), c: r1(v[3]) };
+  }
+  function foodTotal() {
+    const x = foodForm(), any = x.raw.some(v => v);
+    $("#fTotal").innerHTML = fMode === "h" && any ? (x.w ? `Итого за ${g1(x.w)} г: <b>${int(x.k)} ккал</b> · ${bju(x)}` : "Впиши, сколько граммов съел — посчитаю итог.") : "";
+  }
+  $("#fMode").addEventListener("click", e => { const b = e.target.closest("button"); if (b) setFMode(b.dataset.fm); });
+  $("#fPhotoBtn").closest(".card").addEventListener("input", e => { if (e.target.matches("input[type=number]")) { e.target.classList.remove("miss"); foodTotal(); } });
+  function clearFood() { [...FF, "#fW", "#fN"].forEach(id => { $(id).value = ""; $(id).classList.remove("miss"); }); foodTotal(); }
   $("#fAdd").addEventListener("click", () => {
-    const k = num($("#fK").value), p = num($("#fP").value) || 0;
+    const x = foodForm(); let [k, p, f, c] = x.raw;
+    const hole = fromPhoto && [...FF, "#fW"].map(id => $(id)).find(el => el.classList.contains("miss") && el.value.trim() === "" && (el.id !== "fW" || fMode === "h"));
+    if (hole) { hole.focus(); toast("Заполни жёлтое поле. Если там ноль, впиши 0"); return; }
+    if (!k && (p || f || c)) { $("#fK").value = Math.round(4 * (p || 0) + 9 * (f || 0) + 4 * (c || 0)); foodTotal(); toast("Калории посчитал по БЖУ — проверь и жми ещё раз"); return; }
     if (!k) { $("#fK").focus(); toast("Впиши калории"); return; }
-    (S.food[fday] = S.food[fday] || []).push({ n: "", k, p });
-    ["#fK", "#fP"].forEach(id => $(id).value = "");
+    if (fMode === "h" && !x.w) { $("#fW").focus(); toast("Впиши, сколько граммов съел"); return; }
+    if (x.k > 5000 || x.p > 400 || x.f > 400 || x.c > 800) { toast("Слишком большие цифры — проверь, нет ли опечатки"); return; }
+    const rec = { n: $("#fN").value.trim().slice(0, 40), k: x.k, p: x.p, f: x.f, c: x.c };
+    (S.food[fday] = S.food[fday] || []).push(rec); keepDish(rec);
+    clearFood(); fromPhoto = false; $("#fScan").className = "fscan"; $("#fScan").textContent = SCAN0;
     save(); renders.food(); heroStats(); toast("Записал 🍽");
+  });
+
+  /* ---------- фото этикетки: текст читается прямо в телефоне, фото никуда не уходит ---------- */
+  const SCAN0 = $("#fScan").textContent;
+  const OCR = { src: "https://cdn.jsdelivr.net/npm/tesseract.js@7.0.0/dist/tesseract.min.js", sri: "sha256-AAwn2c0N72Vfd7NscqOJwKsTeTqjHLTXqrVtCcCvvH4=", worker: null };
+  function parseLabel(text) {
+    let t = " " + String(text || "").toLowerCase().replace(/ё/g, "е").replace(/(\d)\s*[,·]\s*(\d)/g, "$1.$2").replace(/[|_]/g, " ").replace(/\s+/g, " ") + " ";
+    t = t.replace(/(\d)[оo](?=[\d.\s])/g, "$10").replace(/(^|[^а-яa-z])(?:кк?[аa][лпn]|kk?a[ln]|kca[l1])(?![а-яa-z])/g, "$1ккал");
+    const N = "(\\d{1,4}(?:\\.\\d{1,2})?)", z = t.search(/пищев|питательн|энергетическ|(?:на|в) 100 ?(?:г|гр|мл)|белк/), H = /(?:на|в) 100 ?(?:г|гр|мл)(?![а-я])/g, zone = (z >= 0 ? t.slice(z) : t).replace(H, " "), tn = t.replace(H, " ");
+    const one = (re, src) => { const m = (src || zone).match(re) || tn.match(re); return m ? +m[1] : null; };
+    const r = { p: null, f: null, c: null, k: null, w: null, per100: true, n: "" };
+    const tri = zone.match(new RegExp("белк[а-я]*\\s*[/,;]\\s*жир[а-я]*\\s*[/,;]\\s*углевод[а-я]*\\D{0,20}?" + N + "\\D{1,6}?" + N + "\\D{1,6}?" + N)) || zone.match(new RegExp("\\bб\\s*/\\s*ж\\s*/\\s*у\\D{0,12}?" + N + "\\D{1,6}?" + N + "\\D{1,6}?" + N));
+    if (tri) { r.p = +tri[1]; r.f = +tri[2]; r.c = +tri[3]; }
+    else {
+      r.p = one(new RegExp("белк[а-я]*\\D{0,22}?" + N));
+      r.f = one(new RegExp("жир(?!н)[а-я]*\\D{0,22}?" + N));
+      r.c = one(new RegExp("углевод[а-я]*\\D{0,22}?" + N));
+    }
+    r.k = one(new RegExp(N + " ?ккал")) || one(new RegExp("ккал\\D{0,8}?" + N)) || one(new RegExp("калорийност[а-я]*\\D{0,12}?" + N));
+    const wm = t.match(new RegExp("(?:масса нетто|масса порции|вес порции|масса|нетто|вес)\\D{0,14}?" + N + " ?(кг|гр|г)(?![а-я])"));
+    if (wm) r.w = wm[2] === "кг" ? +wm[1] * 1000 : +wm[1];
+    if (r.w === 100) r.w = null;
+    r.per100 = /(?:на|в) 100 ?(?:г|гр|мл)/.test(t) || !/(?:на|в) (?:1 )?порци/.test(t);
+    [["p", 100], ["f", 100], ["c", 100], ["k", 950]].forEach(([key, mx]) => { if (r[key] != null && r.per100 && r[key] > mx) r[key] = null; });
+    if (r.w != null && (r.w < 20 || r.w > 2500)) r.w = null;
+    const line = String(text || "").split(/\n/).map(x => x.trim()).find(x => x.length >= 4);
+    if (line && line.length <= 40 && !/состав|пищев|ценност|масса|ккал|белк|годен|срок/i.test(line) && (line.match(/[а-яё]/gi) || []).length / line.length > .7) r.n = line[0].toUpperCase() + line.slice(1).toLowerCase();
+    r.found = ["k", "p", "f", "c"].filter(key => r[key] != null).length;
+    const kc = x => 4 * x.p + 9 * x.f + 4 * x.c, off = x => Math.abs(kc(x) - x.k) > Math.max(15, x.k * .12);
+    if (r.found === 4 && off(r)) {
+      const fix = ["p", "f", "c"].filter(key => r[key] >= 10 && !off(Object.assign({}, r, { [key]: r[key] / 10 })));
+      if (fix.length === 1) { r[fix[0]] = r[fix[0]] / 10; r.fixed = fix[0]; } else r.odd = true;
+    }
+    const gone = ["p", "f", "c"].filter(key => r[key] == null);
+    if (r.k != null && gone.length === 1) {
+      const key = gone[0], rest = 4 * (r.p || 0) + 9 * (r.f || 0) + 4 * (r.c || 0), v = Math.round((r.k - rest) / (key === "f" ? 9 : 4) * 10) / 10;
+      if (v >= 0 && v <= 100) { r[key] = v; r.guess = key; }
+    }
+    return r;
+  }
+  async function ocrText(file, say) {
+    const url = URL.createObjectURL(file);
+    try {
+      const img = await new Promise((res, rej) => { const i = new Image(); i.onload = () => res(i); i.onerror = () => rej(new Error("img")); i.src = url; });
+      const sc = Math.min(1, 2200 / Math.max(img.naturalWidth, img.naturalHeight)), c = document.createElement("canvas");
+      c.width = Math.round(img.naturalWidth * sc); c.height = Math.round(img.naturalHeight * sc); c.getContext("2d").drawImage(img, 0, 0, c.width, c.height);
+      if (!window.Tesseract) { say("Загружаю чтение текста, первый раз это до минуты…"); await new Promise((res, rej) => { const el = document.createElement("script"); el.src = OCR.src; el.integrity = OCR.sri; el.crossOrigin = "anonymous"; el.onload = res; el.onerror = () => { el.remove(); rej(new Error("net")); }; document.head.appendChild(el); }); }
+      if (!OCR.worker) OCR.worker = await window.Tesseract.createWorker("rus", 1, { logger: m => { if (m.status === "recognizing text") say(`Читаю этикетку… ${Math.round((m.progress || 0) * 100)}%`); else if (/load/.test(m.status || "")) say("Загружаю чтение текста, первый раз это до минуты…"); } });
+      say("Читаю этикетку…");
+      const d = (await OCR.worker.recognize(c)).data; return { text: d.text, conf: d.confidence };
+    } finally { URL.revokeObjectURL(url); }
+  }
+  function applyLabel(r) {
+    const scan = $("#fScan"), nm = { k: "калории", p: "белки", f: "жиры", c: "углеводы" };
+    if (!r.found) { if (fromPhoto) { clearFood(); fromPhoto = false; } scan.className = "fscan bad"; scan.textContent = "Не нашёл цифры на фото. Сними наклейку ближе, без бликов и так, чтобы строчки шли ровно, — или впиши цифры руками."; return; }
+    clearFood(); fromPhoto = true; setFMode(r.per100 ? "h" : "t");
+    if (r.k == null && r.p != null && r.f != null && r.c != null) { r.k = Math.round(4 * r.p + 9 * r.f + 4 * r.c); r.kCalc = 1; }
+    [["#fK", "k"], ["#fP", "p"], ["#fF", "f"], ["#fC", "c"]].forEach(([id, key]) => { $(id).value = r[key] == null ? "" : r[key]; $(id).classList.toggle("miss", r[key] == null); });
+    if (r.per100) { $("#fW").value = r.w || ""; $("#fW").classList.toggle("miss", !r.w); }
+    $("#fN").value = r.n || "";
+    const miss = ["k", "p", "f", "c"].filter(key => r[key] == null).map(key => nm[key]), odd = r.odd, shaky = r.conf != null && r.conf < 80;
+    [r.fixed, r.guess].forEach(key => { if (key) $({ p: "#fP", f: "#fF", c: "#fC" }[key]).classList.add("miss"); });
+    scan.className = "fscan " + (miss.length || odd || shaky || r.fixed || r.guess || (r.per100 && !r.w) ? "warn" : "ok");
+    scan.textContent = `Прочитал ${r.per100 ? "на 100 г" : "за порцию"}. ` + (miss.length ? `Не разобрал: ${miss.join(", ")} — впиши сам. ` : "") + (r.kCalc ? "Калории посчитал по БЖУ. " : "") + (r.guess ? `Цифру «${nm[r.guess]}» не разобрал, посчитал по калориям: ${g1(r[r.guess])} — сверь. ` : "") +
+      (r.fixed ? `Похоже, в цифре «${nm[r.fixed]}» потерялась запятая — поправил на ${g1(r[r.fixed])}, сверь. ` : "") + (odd ? "Калории не сходятся с БЖУ — сверь каждую цифру с наклейкой. " : shaky ? "Фото читается неуверенно — сверь каждую цифру с наклейкой. " : "") + (r.per100 && !r.w ? "Вес не нашёл — впиши, сколько граммов съел. " : "") + "Проверь цифры и жми «Записать».";
+    foodTotal(); (r.per100 && !r.w ? $("#fW") : $("#fAdd")).scrollIntoView({ behavior: "smooth", block: "center" });
+  }
+  $("#fPhoto").addEventListener("change", async e => {
+    const f = e.target.files && e.target.files[0]; e.target.value = ""; if (!f) return;
+    const scan = $("#fScan"), btn = $("#fPhotoBtn"), say = t => { scan.className = "fscan run"; scan.textContent = t; };
+    if (btn.classList.contains("busy")) return; btn.classList.add("busy");
+    try { say("Открываю фото…"); const res = await ocrText(f, say), r = parseLabel(res.text); r.conf = res.conf; applyLabel(r); }
+    catch (err) { scan.className = "fscan bad"; scan.textContent = err && err.message === "img" ? "Не смог открыть это фото. Попробуй снять ещё раз." : navigator.onLine === false || (err && err.message === "net") ? "Чтобы прочитать фото, нужен интернет. Или впиши цифры руками." : "Не получилось прочитать фото. Попробуй ещё раз или впиши цифры руками."; if (OCR.worker && !(err && err.message === "img")) { try { OCR.worker.terminate(); } catch (x) {} OCR.worker = null; } }
+    finally { btn.classList.remove("busy"); }
   });
   $("#fList").addEventListener("click", e => { const b = e.target.closest("[data-del]"); if (!b) return; S.food[fday].splice(+b.dataset.del, 1); save(); renders.food(); heroStats(); });
   $("#fSteps").addEventListener("change", e => { const v = num(e.target.value); if (v) S.steps[fday] = v; else delete S.steps[fday]; save(); renders.food(); });
@@ -977,7 +1163,8 @@
     drawLine($("#wsChart"), ws.map(([d, v]) => ({ d, v })), { color: "#22d3ee", pad: 1, dots: false });
     $("#wsList").innerHTML = ws.slice(-4).reverse().map(([d, v]) => `<div class="li"><span>${nice(d)}</span><b>${nf(v)} см</b><button class="del" data-wsdel="${d}" aria-label="Удалить">×</button></div>`).join("");
   };
-  $("#goalSeg").addEventListener("click", e => { const b = e.target.closest("button"); if (!b) return; S.profile.goal = b.dataset.g; S.adj = 0; save(); renders.body(); heroStats(); });
+  const setGoal = e => { const b = e.target.closest("button"); if (!b || b.dataset.g === S.profile.goal) return; S.profile.goal = b.dataset.g; S.adj = 0; save(); renders.body(); renders.food(); heroStats(); };
+  $("#goalSeg").addEventListener("click", setGoal); $("#fGoal").addEventListener("click", setGoal);
   $("#actSeg").addEventListener("click", e => { const b = e.target.closest("button"); if (!b) return; S.profile.act = +b.dataset.a; save(); renders.body(); heroStats(); });
   [["#pH", "h"], ["#pAge", "age"], ["#pTW", "targetW"]].forEach(([id, k]) => $(id).addEventListener("change", e => { const v = num(e.target.value); if (v) { S.profile[k] = v; save(); renders.body(); heroStats(); } }));
   $("#adapt").addEventListener("click", e => { const b = e.target.closest("[data-adj]"); if (!b) return; S.adj += +b.dataset.adj; S.adjDate = today; save(); renders.body(); heroStats(); toast("Норма обновлена"); });
@@ -1003,6 +1190,9 @@
     const km7 = ds7.reduce((a, d) => a + (S.sessions[d].cardio || []).reduce((b, c) => b + (num(c.km) || 0), 0), 0);
     $("#weekKpi").innerHTML = [[ds7.length, "тренировок за 7 дней"], [sets7, "рабочих подходов"], [nf(ton7 / 1000) + " т", "тоннаж"], [nf(km7), "км кардио"]].map(([k, t]) => `<div class="kpi"><b>${k}</b><span>${t}</span></div>`).join("");
     $("#bodyMap").innerHTML = bodyMap(weekMuscles());
+    const sd = sideStats(), sdIds = Object.keys(sd);
+    $("#sideCard").hidden = !sdIds.length;
+    $("#sideList").innerHTML = sdIds.map(id => { const a = sd[id], l = a[a.length - 1], f = a[0]; return `<div class="sd"><div class="li fd"><span>${esc(P.EX[id].n)}<em>Л ${nf(l.L.kg)} × ${l.L.r} · П ${nf(l.R.kg)} × ${l.R.r}${a.length > 1 ? ` · было ${f.pct}%` : ""}</em></span><b>${l.pct}%</b></div><div class="bar c"><i style="width:${Math.min(100, l.pct)}%"></i></div></div>`; }).join("");
     $("#prList").innerHTML = S.prs.length ? S.prs.slice(-8).reverse().map(p => { const ex = P.EX[p.id]; return `<div class="li pr"><span>🏆 ${esc(ex.n)}</span><b>${ex.t === "w" ? nf(p.kg) + " × " + p.r : p.r + (ex.t === "t" ? " с" : " повт.")}</b><em>${nice(p.d)}</em></div>`; }).join("") : `<div class="muted">Пока пусто. Побьёшь свой лучший подход — он появится тут с салютом.</div>`;
     $("#goals").innerHTML = P.goals.map(([id, name, target, reps]) => {
       const ex = P.EX[id]; let c = 0, lbl;
@@ -1278,7 +1468,49 @@
 
   /* ---------- backup ---------- */
   const dlg = $("#backup");
-  $("#backupBtn").addEventListener("click", () => { $("#bkText").value = btoa(unescape(encodeURIComponent(JSON.stringify(S)))); dlg.showModal(); });
+  $("#backupBtn").addEventListener("click", () => { $("#bkText").value = btoa(unescape(encodeURIComponent(JSON.stringify(S)))); dlg.showModal(); prepBackup(); });
+  /* Файл готовим заранее, пока окно открыто: «Поделиться» на айфоне срабатывает только сразу по нажатию. */
+  let bkReady = null;
+  const toURL = b => new Promise((res, rej) => { const r = new FileReader(); r.onload = () => res(r.result); r.onerror = rej; r.readAsDataURL(b); });
+  const fromURL = u => { const i = u.indexOf(","), bin = atob(u.slice(i + 1)), a = new Uint8Array(bin.length); for (let k = 0; k < bin.length; k++) a[k] = bin.charCodeAt(k); return new Blob([a], { type: (u.slice(0, i).match(/data:([^;]+)/) || [])[1] || "image/jpeg" }); };
+  const dataSize = o => ["sessions", "food", "bw", "tennis", "steps", "water", "waist", "stretch"].reduce((n, k) => n + Object.keys(o[k] || {}).length, 0);
+  async function buildBackup() {
+    let ph = []; try { ph = await PH.all(); } catch (e) {}
+    const photos = []; for (const p of ph) { try { photos.push({ id: p.id, d: p.d, u: await toURL(p.blob) }); } catch (e) {} }
+    const txt = JSON.stringify({ app: "comeback", v: 1, made: today, data: S, photos });
+    return { file: new File([txt], `comeback-kopiya-${today}.txt`, { type: "text/plain" }), photos: photos.length };
+  }
+  function prepBackup() {
+    const b = $("#bkFile"); b.disabled = true; b.textContent = "Готовлю файл…"; bkReady = null;
+    buildBackup().then(r => { bkReady = r; b.disabled = false; b.textContent = "Сохранить файлом"; }, () => { b.textContent = "Файл не собрался"; });
+  }
+  $("#bkFile").addEventListener("click", () => {
+    if (!bkReady) return; const { file, photos } = bkReady;
+    const done = () => { S.lastBk = today; save(); heroStats(); toast(`Копия сохранена${photos ? `, фото в ней: ${photos}` : ""}`); };
+    const dl = () => { const a = document.createElement("a"), u = URL.createObjectURL(file); a.href = u; a.download = file.name; document.body.appendChild(a); a.click(); a.remove(); setTimeout(() => URL.revokeObjectURL(u), 6e4); done(); };
+    let can = false; try { can = !!(navigator.canShare && navigator.canShare({ files: [file] })); } catch (e) {}
+    if (can) navigator.share({ files: [file] }).then(done, e => { if (!e || e.name !== "AbortError") dl(); }); else dl();
+  });
+  async function adopt(o, photos, what) {
+    S = o; norm(); save(); heroStats(); renderToday();
+    let kept = false; try { kept = localStorage.getItem(KEY) === JSON.stringify(S); } catch (e) {}
+    if (!kept) { toast("Не сохранилось: открой сайт не в приватном режиме"); return; }
+    let np = 0; for (const p of photos || []) { try { await PH.put({ id: p.id, d: p.d, blob: fromURL(p.u) }); np++; } catch (e) {} }
+    if (np) { try { renderPhotos(); } catch (e) {} }
+    dlg.close(); $("#bkText").value = "";
+    const ds = sessDates().filter(d => hasWork(S.sessions[d])), n = ds.length;
+    toast((n ? `Загружено ✓ ${n} ${plural(n, "тренировка", "тренировки", "тренировок")}, последняя ${nice(ds[n - 1])}` : `Загружено ✓ Тренировок в ${what} нет`) + (np ? `, фото: ${np}` : ""));
+  }
+  $("#bkPick").addEventListener("change", async e => {
+    const f = e.target.files && e.target.files[0]; e.target.value = ""; if (!f) return;
+    let txt = ""; try { txt = await new Promise((res, rej) => { const r = new FileReader(); r.onload = () => res(String(r.result || "")); r.onerror = rej; r.readAsText(f); }); } catch (err) { toast("Не смог прочитать файл"); return; }
+    let o = null, photos = [];
+    try { const j = JSON.parse(txt); if (j && j.app === "comeback" && j.data && j.data.sessions) { o = j.data; photos = Array.isArray(j.photos) ? j.photos : []; } else if (j && j.sessions) o = j; } catch (err) {}
+    if (!o) { const r = readCode(txt); if (r) o = r.o; }
+    if (!o) { toast("Это не файл копии Comeback"); return; }
+    if (!dataSize(o) && !photos.length) { toast("В этом файле нет записей. Ничего не менял"); return; }
+    adopt(o, photos, "файле");
+  });
   $("#bkClose").addEventListener("click", () => dlg.close());
   $("#bkCopy").addEventListener("click", () => { S.lastBk = today; save(); heroStats(); const t = $("#bkText"); t.select(); (navigator.clipboard ? navigator.clipboard.writeText(t.value) : Promise.reject()).then(() => toast("Скопировано — сохрани в Заметки"), () => { document.execCommand("copy"); toast("Скопировано"); }); });
   /* Код мог вставиться рядом со старым или с переносами: ищем в поле все коды и берём тот, где больше записей. */
@@ -1304,12 +1536,7 @@
     const r = readCode($("#bkText").value);
     if (!r) { toast("Код обрезан. Скопируй его целиком: Телеграм делит длинный код на 2 сообщения"); return; }
     if (!r.n) { toast("В этом коде нет записей. Ничего не менял"); return; }
-    S = r.o; norm(); save(); heroStats(); renderToday();
-    let kept = false; try { kept = localStorage.getItem(KEY) === JSON.stringify(S); } catch (e) {}
-    if (!kept) { toast("Не сохранилось: открой сайт не в приватном режиме"); return; }
-    dlg.close(); $("#bkText").value = "";
-    const ds = sessDates().filter(d => hasWork(S.sessions[d])), n = ds.length;
-    toast(n ? `Загружено ✓ ${n} ${plural(n, "тренировка", "тренировки", "тренировок")}, последняя ${nice(ds[n - 1])}` : "Загружено ✓ Тренировок в коде нет");
+    adopt(r.o, [], "коде");
   });
 
   /* ---------- confetti ---------- */

@@ -53,19 +53,30 @@
       <label class="datepick"><input type="date" id="fDate"></label>
     </div>
     <div class="card glow">
+      <div class="seg" id="fGoal"><button data-g="cut">Сушка</button><button data-g="recomp">Рекомпозиция</button><button data-g="mass">Масса</button></div>
       <div class="food-top">
         <div class="ring-big" id="kcalRing"></div>
         <div class="macros" id="macroBars"></div>
       </div>
       <div class="food-left" id="foodLeft"></div>
+      <div class="fplan" id="foodPlan"></div>
     </div>
     <div class="card">
-      <h3>Записать за день</h3>
-      <div class="fld-row">
-        <label class="fld">Ккал<input type="number" inputmode="numeric" id="fK" placeholder="0"></label>
-        <label class="fld">Белок, г<input type="number" inputmode="decimal" id="fP" placeholder="0"></label>
-        <button class="btn" id="fAdd">Добавить</button>
+      <h3>Добавить еду</h3>
+      <label class="btn full fphoto" id="fPhotoBtn">📷 Сфоткать этикетку<input type="file" accept="image/*" id="fPhoto"></label>
+      <div class="fscan" id="fScan">Сними наклейку с составом крупно и ровно: сайт сам найдёт калории, белки, жиры, углеводы и вес. Домашнюю еду впиши ниже.</div>
+      <div class="dishes" id="fDishes"></div>
+      <div class="seg small" id="fMode"><button data-fm="t" class="on">Цифры за всю порцию</button><button data-fm="h">Цифры на 100 г</button></div>
+      <label class="fld wide">Название (с ним блюдо попадёт в «Мои блюда»)<input type="text" id="fN" maxlength="40" autocomplete="off" placeholder="Курица с рисом"></label>
+      <div class="fld-row four">
+        <label class="fld">Ккал<input type="number" inputmode="decimal" id="fK" placeholder="0"></label>
+        <label class="fld">Белки<input type="number" inputmode="decimal" id="fP" placeholder="0"></label>
+        <label class="fld">Жиры<input type="number" inputmode="decimal" id="fF" placeholder="0"></label>
+        <label class="fld">Углев.<input type="number" inputmode="decimal" id="fC" placeholder="0"></label>
       </div>
+      <div class="fld-row" id="fWRow" hidden><label class="fld">Сколько съел, г<input type="number" inputmode="decimal" id="fW" placeholder="350"></label></div>
+      <div class="ftotal" id="fTotal"></div>
+      <button class="btn full" id="fAdd">Записать</button>
       <div class="list" id="fList"></div>
     </div>
     <div class="card">
@@ -137,6 +148,11 @@
     <div class="card">
       <h3>Рекорды</h3>
       <div class="list" id="prList"></div>
+    </div>
+    <div class="card" id="sideCard" hidden>
+      <h3>Правая против левой</h3>
+      <div class="sdl" id="sideList"></div>
+      <div class="note">Сила правой руки от левой по лучшему подходу последней тренировки. Цель — 100%.</div>
     </div>
     <div class="goals" id="goals"></div>
     <div class="card">
@@ -303,9 +319,11 @@
 
 <dialog id="backup" class="sheet">
   <h3>Резервная копия</h3>
-  <p class="muted">Все записи живут только в этом браузере. Скопируй код и сохрани в Заметки. На другом устройстве вставь и нажми «Загрузить» — это заменит всё, что там было.</p>
-  <textarea id="bkText" rows="6"></textarea>
-  <div class="fld-row"><button class="btn" id="bkCopy">Скопировать</button><button class="btn" id="bkLoad">Загрузить</button><button class="btn ghost" id="bkClose">Закрыть</button></div>
+  <p class="muted">Все записи живут только в этом телефоне. Надёжнее всего сохранить копию файлом: в нём и записи, и фото прогресса. Загрузка заменит все записи, что были.</p>
+  <div class="fld-row"><button class="btn" id="bkFile" disabled>Готовлю файл…</button><label class="btn ghost bkpick">Загрузить из файла<input type="file" id="bkPick" accept=".txt,.json,text/plain,application/json"></label></div>
+  <p class="muted small bk-or">Или кодом. Длинный код Телеграм режет на части, поэтому файл надёжнее.</p>
+  <textarea id="bkText" rows="4"></textarea>
+  <div class="fld-row"><button class="btn ghost" id="bkCopy">Скопировать код</button><button class="btn ghost" id="bkLoad">Загрузить код</button><button class="btn ghost" id="bkClose">Закрыть</button></div>
 </dialog>
 <div class="toast" id="toast"></div>
 <script src="data.js"></script>

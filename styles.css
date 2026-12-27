@@ -563,3 +563,54 @@ main{overflow-x:clip}
 .ex.rmode .tick{display:none}.ex.rmode .srm{display:block}
 .ex.rmode .feel{display:none}
 .ex.rmode [data-sa="x"]{color:var(--ink);border-color:rgba(255,90,90,.55)}
+
+/* ===== 27.12 · еда: КБЖУ, фото этикетки, чем добрать ===== */
+.bar.f i{background:var(--y);box-shadow:0 0 10px rgba(251,191,36,.45)}.bar.c i{background:var(--g);box-shadow:0 0 10px rgba(52,211,153,.45)}
+#fGoal{margin-bottom:16px}
+.fplan:empty{display:none}
+.fplan{margin-top:12px;display:flex;flex-direction:column;gap:7px}
+.fp-h{font:700 12px var(--font);letter-spacing:.1em;text-transform:uppercase;color:var(--mut)}
+.fp{display:grid;grid-template-columns:1fr auto;gap:1px 10px;padding:10px 12px;border-radius:12px;background:var(--bg2);font-size:14px}
+.fp span{min-width:0}.fp span em{font-style:normal;color:var(--mut);margin-left:7px;font-size:13px;white-space:nowrap}
+.fp b{font:700 14px var(--disp);white-space:nowrap;text-align:right}
+.fp i{grid-column:1/-1;font-style:normal;font-size:12px;color:var(--mut)}
+.fp-n{font-size:12.5px;color:var(--mut);line-height:1.45}
+.fphoto{display:flex;align-items:center;justify-content:center;gap:8px;text-align:center;cursor:pointer;margin-top:4px;min-height:50px;font-size:15.5px}
+.fphoto input{position:absolute;width:1px;height:1px;opacity:0;pointer-events:none}
+.fphoto.busy{opacity:.55;pointer-events:none}
+.fscan{margin:10px 0 14px;padding:10px 12px;border-radius:12px;background:var(--bg2);font-size:13px;color:var(--mut);line-height:1.45;border:1px solid transparent}
+.fscan.run{color:var(--ink);border-color:var(--line2)}
+.fscan.ok{color:var(--ink);border-color:rgba(184,245,61,.4)}
+.fscan.warn{color:var(--ink);border-color:rgba(251,191,36,.5)}
+.fscan.bad{color:var(--ink);border-color:rgba(244,63,94,.5)}
+#fMode{margin-bottom:12px}
+.fld-row.four{flex-wrap:nowrap;gap:7px}
+.fld-row.four .fld input{padding:11px 4px;text-align:center}
+.fld input.miss{border-color:var(--y);background:rgba(251,191,36,.07)}
+.ftotal:empty{display:none}
+.ftotal{margin-top:10px;font-size:13.5px;color:var(--mut)}.ftotal b{color:var(--or)}
+#fList{margin-top:12px}#fList:empty{display:none}
+.li.fd span{white-space:normal;overflow:visible;display:flex;flex-direction:column;line-height:1.3}
+.li.fd span em{font-size:12px}
+
+/* ===== 27.12 · мои блюда, копия файлом, правая отдельно ===== */
+.dishes:empty{display:none}.dishes{margin:0 0 14px}
+.dz{display:flex;flex-wrap:wrap;gap:7px;margin:8px 0 6px}
+.dz .rchip{font-size:13px;padding:8px 12px;color:var(--ink);max-width:100%;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+.dz .rchip em{font-style:normal;color:var(--mut);margin-left:7px;font-size:12px}
+.dz.ed .rchip{border-color:rgba(244,63,94,.5);color:#ff8d9c}
+.dz-ed{font-size:12.5px;color:var(--mut);text-decoration:underline;padding:4px 0}
+.bkpick{display:inline-flex;align-items:center;justify-content:center;cursor:pointer;height:46px;text-align:center}
+.bkpick input{position:absolute;width:1px;height:1px;opacity:0;pointer-events:none}
+#bkFile:disabled{opacity:.55}
+.bk-or{margin:14px 0 8px}
+.sidebtn{margin-top:8px;width:100%;font-size:12.5px;font-weight:650;padding:9px;border-radius:10px;border:1px dashed var(--line2);color:var(--mut)}
+.sidebtn.on{border-style:solid;border-color:rgba(34,211,238,.45);color:var(--cy)}
+.side-h{font-size:12px;color:var(--mut);margin-top:10px}
+.si.sr{color:var(--cy)}
+.in.arm{height:40px;border-color:rgba(34,211,238,.3)}.in.arm input{font-size:17px}
+.sr-t{font-size:10.5px;color:var(--cy);text-align:center}
+.sdl{display:flex;flex-direction:column;gap:12px;margin-top:10px}
+.sd .bar{margin-top:6px}
+#backup .fld-row{flex-wrap:wrap}
+#backup .fld-row>*{flex:1 1 130px}
