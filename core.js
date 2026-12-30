@@ -44,7 +44,16 @@ const diffDays = (a, b) => Math.round((parse(b) - parse(a)) / DAY);
 const removal = parse(P.removal);
 const weekOf = s => Math.floor((parse(s) - removal) / DAY / 7) + 1;
 const effWeek = s => weekOf(s) - (S.shift || 0);
-const phaseOf = s => { const w = effWeek(s); return P.phases.find(p => w <= p.weeks[1]) || P.phases[P.phases.length - 1]; };
+const calPhase = s => { const w = effWeek(s); return P.phases.find(p => w <= p.weeks[1]) || P.phases[P.phases.length - 1]; };
+/* Новый этап начинается не по календарю, а после допуска: все проверки прошлого этапа отмечены или нажато «Начать этап» (S.okPh).
+   Первые два этапа уже идут, с них назад не возвращаем. */
+const okPh = () => Math.max(2, S.okPh || 0, ...Object.values(S.sessions).map(x => x.ph || 0));
+const gateDone = id => P.phases.find(p => p.id === id).gate.every((_, k) => (S.gates[id] || {})[k]);
+const phaseOf = s => { const c = calPhase(s); let id = Math.min(c.id, okPh()); while (id < c.id && gateDone(id)) id++; return P.phases.find(p => p.id === id); };
+/* этап, который по календарю уже должен идти, но ждёт допуска */
+const heldPh = () => { const id = phaseOf(today).id; return calPhase(today).id > id ? P.phases.find(p => p.id === id + 1) : null; };
+/* начать ждавший этап сегодня: программа сдвигается на столько недель, сколько он ждал */
+function passPh(nx) { S.okPh = nx.id; S.shift = Math.max(0, (S.shift || 0) + effWeek(today) - nx.weeks[0]); }
 const nice = s => { const d = parse(s); return `${d.getDate()} ${MON[d.getMonth()]}`; };
 const weekDate = w => iso(new Date(removal.getTime() + (w - 1) * 7 * DAY));
 const monday = s => addDays(s, -((parse(s).getDay() + 6) % 7));
@@ -87,9 +96,13 @@ function logOf(id, before) {
   }
   return out;
 }
+/* облегчённая тренировка: разгрузка или красный светофор. Новые подходы помнят это сами (e.lo), старые считаем по дате */
+const easyDay = (id, d) => DELOAD.includes(effWeek(d)) || (!!P.EX[id].sh && light(d) === "r");
+const wasEasy = (id, r) => r.e.lo != null ? !!r.e.lo : easyDay(id, r.d);
+const topKg = r => Math.max(...r.done.map(x => x.kg || 0));
 function suggest(id, item, date, ph, lt) {
   const ex = P.EX[id], sets = item[1], reps = +item[2], start = item[3] != null ? item[3] : (ex.st || 0);
-  const h = logOf(id, date), last = h[h.length - 1], prev = h[h.length - 2];
+  const h = logOf(id, date), last = h[h.length - 1], full = h.slice(0, -1).filter(r => !wasEasy(id, r)), prev = full[full.length - 1];
   const deload = DELOAD.includes(effWeek(date));
   const unit = ex.t === "w" ? (ex.pk ? "кг/рука" : "кг") : ex.t === "t" ? "с" : "повт.";
   const feelsOf = r => r.done.map(x => x.f).filter(Boolean);
@@ -99,29 +112,36 @@ function suggest(id, item, date, ph, lt) {
     const q = ex.step >= 2.5 ? 2.5 : 1;
     if (!last) { v = start; why = "стартовый вес"; }
     else {
-      const top = Math.max(...last.done.map(x => x.kg || 0));
+      const top = topKg(last), ref = prev && wasEasy(id, last) && topKg(prev) > top ? prev : null; /* ref: последняя полная тренировка до облегчённой */
+      let base = top;
       const allDone = last.done.length >= sets && last.done.slice(0, sets).every(x => (x.r || 0) >= reps);
       const fe = feelsOf(last), p = last.e.pain;
       if (p != null && p >= 5) { v = roundTo(top * .8, q); why = "−20%: была боль " + p; }
       else if (p != null && p >= 3) { v = top; why = "держим: боль " + p; }
+      else if (ref && !fe.includes(3) && last.done.every(x => (x.r || 0) >= reps - 2)) {
+        const rp = ref.e.pain, red = !!ex.sh && (light(last.d) === "r" || (rp != null && rp >= 5));
+        base = v = red ? Math.max(top, roundTo(topKg(ref) * (rp != null && rp >= 5 ? .8 : .9), q)) : topKg(ref);
+        why = red ? "после красного дня: чуть легче прежнего" : "возвращаемся к весу до разгрузки";
+      }
       else if (allDone) {
         if (fe.includes(3)) { v = top; why = "держим: был подход на пределе — закрепи"; }
         else if (fe.length >= sets && fe.every(f => f === 1)) { v = top + 2 * ex.step; why = `+${nf(2 * ex.step)}: всё было легко`; }
         else { v = top + ex.step; why = `+${nf(ex.step)}: прошлый раз всё чисто`; }
       } else {
         const miss = last.done.filter(x => (x.r || 0) <= reps - 2).length + Math.max(0, sets - last.done.length);
-        const prevTop = prev ? Math.max(...prev.done.map(x => x.kg || 0)) : null;
+        const prevTop = prev ? topKg(prev) : null;
         const prevAll = prev && prev.done.length >= sets && prev.done.slice(0, sets).every(x => (x.r || 0) >= reps);
         if (miss >= 2 && prevTop === top && !prevAll) { v = roundTo(top * .9, q); why = "−10%: второй раз не добираешь — сброс и снова вверх"; }
         else { v = top; why = "держим: добери повторы"; }
       }
-      if (last.ph < ph.id && v < start && (p == null || p <= 2)) { v = start; why = "новый этап"; }
       dir = v > top ? 1 : v < top ? -1 : 0;
       if (ex.sh && lt === "y" && v > top) { v = top; dir = 0; why = "жёлтый светофор: на плечо без прибавки"; }
-      if (lowSleep && v > top) { v = top; dir = 0; why = "сон меньше 6 ч — сегодня без прибавки"; }
+      if (lowSleep && v > base) { v = base; dir = 0; why = "сон меньше 6 ч — сегодня без прибавки"; }
     }
-    if (ex.sh && lt === "r") { v = roundTo(v * .7, q); dir = -1; why = "красный светофор: −30%, только без боли"; }
-    if (deload) { v = roundTo(v * .7, q); dir = -1; why = "разгрузка −30%"; }
+    /* вес уже был снижен в прошлый раз и держится: второй раз не режем */
+    const cut = () => last && wasEasy(id, last) && v <= topKg(last) ? v : roundTo(v * .7, q);
+    if (ex.sh && lt === "r") { v = cut(); dir = -1; why = "красный светофор: −30%, только без боли"; }
+    else if (deload) { v = cut(); dir = -1; why = "разгрузка −30%"; }
     return { v, why, unit, dir };
   }
   if (!last) return { v: reps, why: "цель", unit, dir: 0 };
@@ -361,19 +381,20 @@ function weekSummary(m) {
   const avg = a => a.length ? a.reduce((s2, x) => s2 + x, 0) / a.length : null;
   const bw = avg(S.bw.filter(x => inW(x[0])).map(x => x[1])), bwP = avg(S.bw.filter(x => x[0] >= addDays(m, -7) && x[0] < m).map(x => x[1]));
   const ws = S.waist.filter(x => inW(x[0])), wsP = S.waist.filter(x => x[0] < m);
-  let pDays = 0, kS = [], sl = [], stp = [], days = 0;
-  for (let i = 0; i < 7; i++) { const d = addDays(m, i); if (d > today) break; days++; const f = foodSum(d); if (f.k) kS.push(f.k); if (f.p && f.p >= t.p * .95) pDays++; const c = S.check[d]; if (c && c.sleep) sl.push(c.sleep); if (S.steps[d]) stp.push(+S.steps[d]); }
+  let pDays = 0, fDays = 0, kS = [], sl = [], stp = [], days = 0;
+  for (let i = 0; i < 7; i++) { const d = addDays(m, i); if (d > today) break; days++; const f = foodSum(d); if (f.k) kS.push(f.k); const pOk = f.p && f.p >= t.p * .95; if (pOk) pDays++; if (pOk || (f.k && d < today)) fDays++; /* сегодняшний день ещё не закончен, пустые дни не считаем */ const c = S.check[d]; if (c && c.sleep) sl.push(c.sleep); if (S.steps[d]) stp.push(+S.steps[d]); }
   return { m, sun, n: ds.length, sets, ton, pmax, prs: S.prs.filter(p => inW(p.d)).length, bw, bwD: bw != null && bwP != null ? bw - bwP : null,
-    wsD: ws.length && wsP.length ? ws[ws.length - 1][1] - wsP[wsP.length - 1][1] : null, pDays, days, kcal: avg(kS), sleep: avg(sl), steps: avg(stp), t };
+    wsD: ws.length && wsP.length ? ws[ws.length - 1][1] - wsP[wsP.length - 1][1] : null, pDays, fDays, days, kcal: avg(kS), sleep: avg(sl), steps: avg(stp), t };
 }
 function weekTips(w) {
   const out = [], goal = S.profile.goal;
   if (w.pmax != null && w.pmax >= 3) out.push("Плечо было в жёлтой зоне — веса на плечо держим, разминку ротаторов не пропускай.");
   if (w.n < 3 && w.days >= 6) out.push("Тренировок меньше трёх — держи ритм через день, даже коротко.");
-  if (w.pDays < Math.min(5, w.days)) out.push(`Белок добран ${w.pDays} из ${w.days} дней — добавь творог или протеин на перекус.`);
+  if (w.fDays >= 2 && w.pDays < Math.min(5, w.fDays)) out.push(`Белок добран в ${w.pDays} из ${w.fDays} дней с записями — добавь творог или протеин на перекус.`);
   if (goal === "cut" && w.bwD != null && w.bwD > 0.1) out.push("Средний вес вырос — проверь калории и шаги, на сушке он должен идти вниз.");
   if (w.sleep != null && w.sleep < 7) out.push("Сна в среднем меньше 7 часов — мышцы растут во сне, ложись раньше.");
   if (w.steps != null && w.steps < w.t.g.steps * .8) out.push(`Шагов в среднем ${int(w.steps)} — добери до ${int(w.t.g.steps)}, это самый лёгкий способ жечь жир.`);
+  if (!out.length && !w.n && !w.fDays) out.push("Записей за неделю пока мало. Впиши еду и вес, тогда появятся советы.");
   if (!out.length) out.push("Неделя чистая. Так держать — следующая будет такой же 💪");
   return out.slice(0, 3);
 }
